@@ -5,11 +5,8 @@ import numpy as np
 
 from src.agents.agent_v1_1 import AgentV1_1
 
-
 @dataclass(frozen=True)
 class StepSnapshot:
-    """ステップ計算全体で使用される不変の状態およびパラメータ設定。"""
-
     positions: np.ndarray
     energies: np.ndarray
     weights: np.ndarray
@@ -39,6 +36,7 @@ class StepResult:
     recipient_index: int | None
     transfer: float
     level: int = 0
+    action_type: str = "random" 
 
 
 class FieldV1_1:
@@ -82,7 +80,20 @@ class FieldV1_1:
         ]
         self.spawn_objects(prob=initial_food_prob)
         self.altruism_count = 0
-        self.acting_agent_count = 0
+        self.neighbor_agents = 0
+
+        self.acting_agents = 0
+        self.close_feed_count = 0
+        self.close_other_count = 0
+        self.away_feed_count = 0
+        self.away_other_count = 0
+        self.random_move_count = 0
+
+        self.close_feed_rate = 0.0
+        self.close_other_rate = 0.0
+        self.away_feed_rate = 0.0
+        self.away_other_rate = 0.0
+        self.random_move_rate = 0.0
 
     def spawn_objects(self, prob=None):
         """食料を生成または既存食料の耐久値をリセット。"""
@@ -172,31 +183,84 @@ class FieldV1_1:
 
         x, y = map(int, state.positions[index])
         
-        if action in ((0, 0), (0, 1)):
-            target = food if action == (0, 0) else (state.positions[neighbor] if neighbor is not None else None)
-            if target is None:
+        if action == (0, 0):
+            if food is not None:
+                dx, dy = cls._torus_direction(
+                    x, y, *food, state.field_size
+                )
+                action_type = "close_feed"
+            else:
                 dx, dy = step_input.random_direction
-            else:
-                dx, dy = cls._torus_direction(x, y, *target, state.field_size)
+                action_type = "random"
 
-        elif action in ((1, 0), (1, 1)):
-            neighbor_cells = cls._neighbor_cells((x, y), state.field_size)
-            if action == (1, 0):
-                safe_cells = [cell for cell in neighbor_cells if state.food[cell] <= 0]
+        elif action == (0, 1):
+            if neighbor is not None:
+                target = state.positions[neighbor]
+                dx, dy = cls._torus_direction(
+                    x, y, *target, state.field_size
+                )
+                action_type = "close_other"
             else:
+                dx, dy = step_input.random_direction
+                action_type = "random"
+
+        elif action == (1, 0):
+            neighbor_cells = cls._neighbor_cells(
+                (x, y), state.field_size
+            )
+
+            # 周囲に餌が存在するか確認
+            has_food = any(
+                state.food[cell] > 0
+                for cell in neighbor_cells
+            )
+
+            if has_food:
+                safe_cells = [
+                    cell for cell in neighbor_cells
+                    if state.food[cell] <= 0
+                ]
+
+                if safe_cells:
+                    target_cell = random.choice(safe_cells)
+                    dx, dy = cls._torus_direction(
+                        x, y, *target_cell, state.field_size
+                    )
+                    action_type = "away_feed"
+                else:
+                    dx, dy = step_input.random_direction
+                    action_type = "random"
+
+            else:
+                dx, dy = step_input.random_direction
+                action_type = "random"
+
+        elif action == (1, 1):
+
+            # 周囲に他の個体が存在する場合のみ実行
+            if neighbor is not None:
                 safe_cells = step_input.safe_cells_for_agent
 
-            if safe_cells:
-                target_cell = random.choice(safe_cells)
-                dx, dy = cls._torus_direction(x, y, *target_cell, state.field_size)
+                if safe_cells:
+                    target_cell = random.choice(safe_cells)
+                    dx, dy = cls._torus_direction(
+                        x, y, *target_cell, state.field_size
+                    )
+                    action_type = "away_other"
+                else:
+                    dx, dy = step_input.random_direction
+                    action_type = "random"
+
             else:
                 dx, dy = step_input.random_direction
+                action_type = "random"
+
         else:
-            dx, dy = step_input.random_direction
+            raise ValueError(f"Unexpected action: {action}")
 
         position = ((x + dx) % state.field_size, (y + dy) % state.field_size)
-        return StepResult(index, position, recipient, transfer, level)
-
+        return StepResult(index, position, recipient, transfer, level, action_type)
+    
     @staticmethod
     def resolve_food(state, results):
         """同一セルでの食料獲得競合を解決。"""
@@ -229,11 +293,31 @@ class FieldV1_1:
             if result.recipient_index is not None:
                 incoming[result.recipient_index] += result.transfer
 
-        self.acting_agent_count = sum(
+        self.neighbor_agents = sum(
             1 for item in inputs
             if item.neighbor_index is not None
         )
         self.altruism_count = sum(result.transfer > 0 for result in results)
+
+        self.acting_agents = len(results)
+        self.close_feed_count = sum(1 for r in results if r.action_type == "close_feed")
+        self.close_other_count = sum(1 for r in results if r.action_type == "close_other")
+        self.away_feed_count = sum(1 for r in results if r.action_type == "away_feed")
+        self.away_other_count = sum(1 for r in results if r.action_type == "away_other")
+        self.random_move_count = sum(1 for r in results if r.action_type == "random")
+
+        if self.acting_agents > 0:
+            self.close_feed_rate = self.close_feed_count / self.acting_agents
+            self.close_other_rate = self.close_other_count / self.acting_agents
+            self.away_feed_rate = self.away_feed_count / self.acting_agents
+            self.away_other_rate = self.away_other_count / self.acting_agents
+            self.random_move_rate = self.random_move_count / self.acting_agents
+        else:
+            self.close_feed_rate = 0.0
+            self.close_other_rate = 0.0
+            self.away_feed_rate = 0.0
+            self.away_other_rate = 0.0
+            self.random_move_rate = 0.0
 
         for result in results:
             index = result.agent_index

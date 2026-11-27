@@ -6,7 +6,7 @@ import inspect
 import json
 import random
 import time
-from collections import Counter, deque
+
 from pathlib import Path
 from decimal import Decimal
 
@@ -29,6 +29,7 @@ def mean_and_std(total, squared_total, count):
     )
     return mean, std
 
+
 def run_single_simulation(
     field_class,
     param_combination,
@@ -36,12 +37,11 @@ def run_single_simulation(
     fixed_params,
     run_id=0,
     time_series_records=None,
-    genotype_records=None,
 ):
     total_steps = sim_config["total_steps"]
     eval_start_step = sim_config["eval_start_step"]
     base_seed = sim_config["base_seed"]
-    
+
     seed = base_seed + run_id
     random.seed(seed)
     np.random.seed(seed)
@@ -52,14 +52,35 @@ def run_single_simulation(
 
     population_sum = 0
     population_squared_sum = 0
-    altruism_sum = 0
-    altruism_squared_sum = 0
-    acting_agent_sum = 0
-    record_time_series = run_id == 0 and time_series_records is not None
-    record_genotypes = run_id == 0 and genotype_records is not None
-    interval_population_sum = 0
+    # ★削除: 未使用だった altruism_sum, *_count_sum 変数を削除
+    altruism_rate_sum = 0
+    altruism_rate_squared_sum = 0
+    neighbor_steps = 0
+
+    close_feed_rate_sum = 0
+    close_feed_rate_squared_sum = 0
+    close_other_rate_sum = 0
+    close_other_rate_squared_sum = 0
+    away_feed_rate_sum = 0
+    away_feed_rate_squared_sum = 0
+    away_other_rate_sum = 0
+    away_other_rate_squared_sum = 0
+    random_move_rate_sum = 0
+    random_move_rate_squared_sum = 0
+
+    record_time_series = time_series_records is not None
+
+    # 5000ステップ区間の割合計算用に、区間内のカウントは保持する
+    interval_neighbor_count = 0
     interval_altruism_count = 0
     interval_acting_agent_count = 0
+
+    interval_close_feed_count = 0
+    interval_close_other_count = 0
+    interval_away_feed_count = 0
+    interval_away_other_count = 0
+    interval_random_move_count = 0
+
     death_count = 0
     death_age_sum = 0
     death_age_squared_sum = 0
@@ -72,36 +93,43 @@ def run_single_simulation(
             "step": sample_step,
         }
         if record_time_series:
+            # ★修正: time_series_fieldnames に合わせて *_count を削除し、割合(*_rate)のみ記録
             time_series_records.append({
                 **identifiers,
                 "population": population,
-                "altruism_count": interval_altruism_count,
-                "altruism_rate": interval_altruism_count / interval_acting_agent_count if interval_acting_agent_count > 0 else None,
+                "altruism_rate": interval_altruism_count / interval_neighbor_count if interval_neighbor_count > 0 else None,
+                "close_feed_rate": interval_close_feed_count / interval_acting_agent_count if interval_acting_agent_count > 0 else None,
+                "close_other_rate": interval_close_other_count / interval_acting_agent_count if interval_acting_agent_count > 0 else None,
+                "away_feed_rate": interval_away_feed_count / interval_acting_agent_count if interval_acting_agent_count > 0 else None,
+                "away_other_rate": interval_away_other_count / interval_acting_agent_count if interval_acting_agent_count > 0 else None,
+                "random_move_rate": interval_random_move_count / interval_acting_agent_count if interval_acting_agent_count > 0 else None,
             })
-        if record_genotypes and population:
-            counts = Counter(
-                "".join(str(int(bit)) for bit in agent.weights.flat)
-                for agent in field.agents
-            )
-            genotype_records.extend(
-                {**identifiers, "genotype": genotype, "population": count}
-                for genotype, count in sorted(counts.items())
-            )
 
     for step in range(1, total_steps + 1):
-        # FieldV3 records deaths during removal, avoiding population ID scans.
         death_ages = field.step()
-        if record_time_series or record_genotypes:
-            interval_population_sum += len(field.agents)
-            interval_acting_agent_count += field.acting_agent_count
+        if record_time_series:
+            interval_neighbor_count += field.neighbor_agents
             interval_altruism_count += field.altruism_count
-            if step % 1000 == 0:
+            interval_acting_agent_count += field.acting_agents
+
+            interval_close_feed_count += field.close_feed_count
+            interval_close_other_count += field.close_other_count
+            interval_away_feed_count += field.away_feed_count
+            interval_away_other_count += field.away_other_count
+            interval_random_move_count += field.random_move_count
+            if step % 5000 == 0:
                 record_sample(step, len(field.agents))
-                interval_population_sum = 0
-                interval_acting_agent_count = 0
+                interval_neighbor_count = 0
                 interval_altruism_count = 0
+                interval_acting_agent_count = 0
+
+                interval_close_feed_count = 0
+                interval_close_other_count = 0
+                interval_away_feed_count = 0
+                interval_away_other_count = 0
+                interval_random_move_count = 0
+
         if step >= eval_start_step:
-            # Warmup deaths are returned too, but only the evaluation window counts.
             for age in death_ages:
                 death_count += 1
                 death_age_sum += age
@@ -109,9 +137,28 @@ def run_single_simulation(
             population = len(field.agents)
             population_sum += population
             population_squared_sum += population**2
-            altruism_sum += field.altruism_count
-            altruism_squared_sum += field.altruism_count**2
-            acting_agent_sum += field.acting_agent_count
+
+            # ★削除: 未使用の *_count_sum への加算を削除し、割合のみ集計
+            close_feed_rate_sum += field.close_feed_rate
+            close_feed_rate_squared_sum += field.close_feed_rate**2
+
+            close_other_rate_sum += field.close_other_rate
+            close_other_rate_squared_sum += field.close_other_rate**2
+
+            away_feed_rate_sum += field.away_feed_rate
+            away_feed_rate_squared_sum += field.away_feed_rate**2
+
+            away_other_rate_sum += field.away_other_rate
+            away_other_rate_squared_sum += field.away_other_rate**2
+
+            random_move_rate_sum += field.random_move_rate
+            random_move_rate_squared_sum += field.random_move_rate**2
+
+            if field.neighbor_agents > 0:
+                            step_altruism_rate = field.altruism_count / field.neighbor_agents
+                            altruism_rate_sum += step_altruism_rate
+                            altruism_rate_squared_sum += step_altruism_rate**2
+                            neighbor_steps += 1
 
         if not field.agents:
             break
@@ -120,10 +167,25 @@ def run_single_simulation(
     avg_population, std_population = mean_and_std(
         population_sum, population_squared_sum, evaluation_steps
     )
-    avg_altruism_count, std_altruism_count = mean_and_std(
-        altruism_sum, altruism_squared_sum, evaluation_steps
+    avg_altruism_rate, std_altruism_rate = mean_and_std(
+        altruism_rate_sum, altruism_rate_squared_sum, neighbor_steps
     )
-    
+    avg_close_feed_rate, std_close_feed_rate = mean_and_std(
+        close_feed_rate_sum, close_feed_rate_squared_sum, evaluation_steps
+    )
+    avg_away_feed_rate, std_away_feed_rate = mean_and_std(
+        away_feed_rate_sum, away_feed_rate_squared_sum, evaluation_steps
+    )
+    avg_away_other_rate, std_away_other_rate = mean_and_std(
+        away_other_rate_sum, away_other_rate_squared_sum, evaluation_steps
+    )
+    avg_close_other_rate, std_close_other_rate = mean_and_std(
+        close_other_rate_sum, close_other_rate_squared_sum, evaluation_steps
+    )
+    avg_random_move_rate, std_random_move_rate = mean_and_std(
+        random_move_rate_sum, random_move_rate_squared_sum, evaluation_steps
+    )
+
     avg_death_age, std_death_age = mean_and_std(
         death_age_sum, death_age_squared_sum, death_count
     )
@@ -134,19 +196,29 @@ def run_single_simulation(
         "is_extinct": not field.agents,  # エージェントが0で終了（絶滅）したか
         "avg_population": avg_population if field.agents else np.nan,
         "std_population": std_population if field.agents else np.nan,
-        "avg_altruism_count": avg_altruism_count if field.agents else np.nan,
-        "std_altruism_count": std_altruism_count if field.agents else np.nan,
-        "avg_altruism_rate": (altruism_sum / acting_agent_sum) if (field.agents and acting_agent_sum > 0) else np.nan,
+        "avg_altruism_rate": avg_altruism_rate if field.agents else np.nan,
+        "std_altruism_rate": std_altruism_rate if field.agents else np.nan,
         "avg_death_age": avg_death_age if field.agents else np.nan,
         "std_death_age": std_death_age if field.agents else np.nan,
+        "avg_close_feed_rate": avg_close_feed_rate if field.agents else np.nan,
+        "std_close_feed_rate": std_close_feed_rate if field.agents else np.nan,
+        "avg_away_feed_rate": avg_away_feed_rate if field.agents else np.nan,
+        "std_away_feed_rate": std_away_feed_rate if field.agents else np.nan,
+        "avg_away_other_rate": avg_away_other_rate if field.agents else np.nan,
+        "std_away_other_rate": std_away_other_rate if field.agents else np.nan,
+        "avg_close_other_rate": avg_close_other_rate if field.agents else np.nan,
+        "std_close_other_rate": std_close_other_rate if field.agents else np.nan,
+        "avg_random_move_rate": avg_random_move_rate if field.agents else np.nan,
+        "std_random_move_rate": std_random_move_rate if field.agents else np.nan,
     }
     result.update(param_combination)
     return result
 
+
 def summarize_runs(records, grid_param_keys):
     groups = (records.groupby(grid_param_keys, as_index=False) if grid_param_keys
               else records.groupby(lambda _: 0))
-    
+
     # 生存した run のみを抽出したグループ
     survived_records = records[~records["is_extinct"]]
     survived_groups = (survived_records.groupby(grid_param_keys, as_index=False) if grid_param_keys
@@ -159,14 +231,27 @@ def summarize_runs(records, grid_param_keys):
         avg_population=("avg_population", "mean"),
         std_population=("avg_population", "std"),
         avg_within_run_std_population=("std_population", "mean"),
-        avg_altruism_count=("avg_altruism_count", "mean"),
-        std_altruism_count=("avg_altruism_count", "std"),
-        avg_within_run_std_altruism_count=("std_altruism_count", "mean"),
         avg_altruism_rate=("avg_altruism_rate", "mean"),
         std_altruism_rate=("avg_altruism_rate", "std"),
+        avg_within_run_std_altruism_rate=("std_altruism_rate", "mean"),
         avg_death_age=("avg_death_age", "mean"),
         std_death_age=("avg_death_age", "std"),
         avg_within_run_std_death_age=("std_death_age", "mean"),
+        avg_close_feed_rate=("avg_close_feed_rate", "mean"),
+        std_close_feed_rate=("avg_close_feed_rate", "std"),
+        avg_within_run_std_close_feed_rate=("std_close_feed_rate", "mean"),
+        avg_away_feed_rate=("avg_away_feed_rate", "mean"),
+        std_away_feed_rate=("avg_away_feed_rate", "std"),
+        avg_within_run_std_away_feed_rate=("std_away_feed_rate", "mean"),
+        avg_away_other_rate=("avg_away_other_rate", "mean"),
+        std_away_other_rate=("avg_away_other_rate", "std"),
+        avg_within_run_std_away_other_rate=("std_away_other_rate", "mean"),
+        avg_close_other_rate=("avg_close_other_rate", "mean"),
+        std_close_other_rate=("avg_close_other_rate", "std"),
+        avg_within_run_std_close_other_rate=("std_close_other_rate", "mean"),
+        avg_random_move_rate=("avg_random_move_rate", "mean"),
+        std_random_move_rate=("avg_random_move_rate", "std"),
+        avg_within_run_std_random_move_rate=("std_random_move_rate", "mean"),
     )
 
     # 結合して絶滅率（extinction_rate）を算出
@@ -182,10 +267,8 @@ def run_condition(args_tuple):
     num_runs = sim_config["num_runs"]
     records = []
     time_series_records = []
-    genotype_records = []
 
     for run_id in range(num_runs):
-        # Measure wall-clock duration, including initialization and sample collection.
         run_started_at = time.perf_counter()
         rec = run_single_simulation(
             field_class=field_class,
@@ -193,8 +276,7 @@ def run_condition(args_tuple):
             sim_config=sim_config,
             fixed_params=fixed_params,
             run_id=run_id,
-            time_series_records=time_series_records if run_id == 0 else None,
-            genotype_records=genotype_records if run_id == 0 else None,
+            time_series_records=time_series_records,
         )
         run_elapsed_seconds = time.perf_counter() - run_started_at
         records.append(rec)
@@ -206,7 +288,8 @@ def run_condition(args_tuple):
             flush=True,
         )
 
-    return records, time_series_records, genotype_records
+    return records, time_series_records
+
 
 def _iter_condition_results(tasks, workers):
     if workers == 1:
@@ -219,13 +302,14 @@ def _iter_condition_results(tasks, workers):
             for task in itertools.islice(task_iterator, workers)
         }
         while pending:
-            done, pending = concurrent.futures.wait(pending,return_when=concurrent.futures.FIRST_COMPLETED)
+            done, pending = concurrent.futures.wait(pending, return_when=concurrent.futures.FIRST_COMPLETED)
             for future in done:
                 result = future.result()
                 next_task = next(task_iterator, None)
                 if next_task is not None:
                     pending.add(executor.submit(run_condition, next_task))
                 yield result
+
 
 def expand_grid_parameters(grid_params):
     expanded = {}
@@ -249,7 +333,6 @@ def expand_grid_parameters(grid_params):
 
 
 def run_experiment(config, data_dir=None):
-    # Measure total wall time, including worker startup, aggregation and CSV writes.
     experiment_started_at = time.perf_counter()
     exp_name = config.get("experiment_name", "default_exp")
     if not isinstance(exp_name, str) or not exp_name or exp_name in {".", ".."} or "/" in exp_name or "\\" in exp_name:
@@ -266,8 +349,7 @@ def run_experiment(config, data_dir=None):
 
     field_class = get_field_class(config["field_class"])
     agent_class = get_agent_class(config["agent_class"])
-    # This runner requires the death-age return contract also provided by V3_1.
-    if (field_class.__name__, agent_class.__name__) not in [(f"FieldV1_1", f"AgentV1_1")]:
+    if (field_class.__name__, agent_class.__name__) not in [("FieldV1_1", "AgentV1_1")]:
         raise ValueError("simu_every_para_up_v1_1 requires FieldV1_1 and AgentV1_1.")
     if agent_class.__name__.removeprefix("Agent") != field_class.__name__.removeprefix("Field"):
         raise ValueError("agent_class and field_class must use the same version.")
@@ -284,7 +366,6 @@ def run_experiment(config, data_dir=None):
     raw_path = exp_data_dir / "raw_data.csv"
     summary_path = exp_data_dir / "summary_data.csv"
     time_series_path = exp_data_dir / "time_series_data.csv"
-    genotype_path = exp_data_dir / "genotype_time_series_data.csv"
 
     grid_keys = list(grid_params.keys())
 
@@ -299,22 +380,25 @@ def run_experiment(config, data_dir=None):
     ]
 
     all_raw_records = []
-    with time_series_path.open("w", newline="", encoding="utf-8") as series_file, \
-            genotype_path.open("w", newline="", encoding="utf-8") as genotype_file:
-        series_writer = csv.DictWriter(
-            series_file,
-            fieldnames=[*grid_keys, "run_id", "seed", "step", "population", "altruism_count", "altruism_rate"],
-        )
-        genotype_writer = csv.DictWriter(
-            genotype_file,
-            fieldnames=[*grid_keys, "run_id", "seed", "step", "genotype", "population"],
-        )
+    time_series_fieldnames = [
+        *grid_keys,
+        "run_id",
+        "seed",
+        "step",
+        "population",
+        "altruism_rate",
+        "close_feed_rate",
+        "close_other_rate",
+        "away_feed_rate",
+        "away_other_rate",
+        "random_move_rate",
+    ]
+    with time_series_path.open("w", newline="", encoding="utf-8") as series_file:
+        series_writer = csv.DictWriter(series_file, fieldnames=time_series_fieldnames)
         series_writer.writeheader()
-        genotype_writer.writeheader()
-        for records, time_series_records, genotype_records in _iter_condition_results(tasks, workers):
+        for records, time_series_records in _iter_condition_results(tasks, workers):
             all_raw_records.extend(records)
             series_writer.writerows(time_series_records)
-            genotype_writer.writerows(genotype_records)
 
     raw_df = pd.DataFrame(all_raw_records)
     summary_df = summarize_runs(raw_df, grid_keys)
@@ -327,7 +411,6 @@ def run_experiment(config, data_dir=None):
     print(f"Raw data saved to: {raw_path}")
     print(f"Summary data saved to: {summary_path}")
     print(f"Time series data saved to: {time_series_path}")
-    print(f"Genotype time series data saved to: {genotype_path}")
 
     return raw_df, summary_df
 

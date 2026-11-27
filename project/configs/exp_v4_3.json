@@ -14,12 +14,14 @@
       0.1
     ],
     "step_food_prob": [
-      0.003
+      0.005
     ],
     "food_durability": [
-      5
+      3
     ],
     "death_threshold": [
+      -140,
+      -120,
       -100,
       -80,
       -60,
@@ -42,6 +44,7 @@
     "mutation_rate": 0.05,
     "energy_loss_per_step": 0.1,
     "reward_food": 1.0,
-    "clone_threshold": 100.0
+    "clone_threshold": 100.0,
+    "life_left": 5.0
   }
 }
