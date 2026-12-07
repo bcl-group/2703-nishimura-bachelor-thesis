@@ -45,12 +45,13 @@
     - ![alt text](project/images/for_progress/20261207_2.png)
     - ![alt text](project/images/for_progress/20261207_3.png)
     - ![alt text](project/images/for_progress/20261207_4.png)
-    - ![alt text](project/images/for_progress/20261207_5.png)
-    - ![alt text](project/images/for_progress/20261207_6.png)
     - ![alt text](project/images/for_progress/20261207_7.png)
     - ![alt text](project/images/for_progress/20261207_8.png)
     - ![alt text](project/images/for_progress/20261207_9.png)
     - ![alt text](project/images/for_progress/20261207_10.png)
+    - ![alt text](project/images/for_progress/20261207_11.png)
+    - ![alt text](project/images/for_progress/20261207_12.png)
+    - ![alt text](project/images/for_progress/20261207_13.png)
 
 
 ## 11/13~11/20
