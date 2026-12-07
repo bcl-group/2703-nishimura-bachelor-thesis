@@ -13,9 +13,44 @@
 ## 研究目的
 - 「血縁情報」や「相手からの見返りを期待できる情報」を必要としないエージェント集団においても、生存環境の条件によって自己を犠牲にする利他行動は進化・維持されるのか調査する。
 
+## 12/4~12/11
+
+## 11/27~12/4
+
+
 ## 11/20~11/27
 - 何をしたか
-    - 
+    - 環境設定
+        - 仮想空間：10×10の二次元トーラス状仮想空間
+        - エージェント：任意のマスに20体のエージェント発生
+        - 餌(あるマスに、5つの餌が発生)
+            - 初期状態：10%
+            - 毎ステップ：0.5%
+        - パラメータ設定
+            - 死亡閾値：-120~-5
+            - 利他行動の譲渡量：1
+            - 飢餓状態閾値：死亡閾値 + 5
+            - 子の複製閾値：100（子供が生まれたときは親、子ともにエネルギー0）
+            - 毎ステップでのエネルギー消費：0.1
+        - シミュレーション１回：1000000ステップ
+    - エージェントの行動決定
+        $$\mathbf{o} = (W\mathbf{i}) \bmod 2$$
+        - $` W `$：各要素を0 or 1で初期化（子供の複製時は、5%で要素が反転）
+
+        - $` i `$：4次元入力ベクトル(9近傍の餌の有無、9近傍の他個体の有無、自分の飢餓状態、他個体の飢餓状態)
+        - $` o `$：出力ベクトルのはじめの2bit(00,01,10,11)(餌に接近、他個体に接近、餌のないところへ移動、他個体がいないところへ移動)       
+        - $` o `$：出力ベクトルの残りの1bit(0,1)(利他行動しない、する)  
+        
+    - ![alt text](project/images/for_progress/20261207_1.png)
+    - ![alt text](project/images/for_progress/20261207_2.png)
+    - ![alt text](project/images/for_progress/20261207_3.png)
+    - ![alt text](project/images/for_progress/20261207_4.png)
+    - ![alt text](project/images/for_progress/20261207_5.png)
+    - ![alt text](project/images/for_progress/20261207_6.png)
+    - ![alt text](project/images/for_progress/20261207_7.png)
+    - ![alt text](project/images/for_progress/20261207_8.png)
+    - ![alt text](project/images/for_progress/20261207_9.png)
+    - ![alt text](project/images/for_progress/20261207_10.png)
 
 
 ## 11/13~11/20
