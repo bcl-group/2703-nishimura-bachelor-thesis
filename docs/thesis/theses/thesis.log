@@ -1,4 +1,4 @@
-This is e-upTeX, Version 3.141592653-p4.1.2-u2.02-251130-2.6 (utf8.euc) (TeX Live 2026) (preloaded format=platex 2026.12.8)  11 DEC 2026 12:58
+This is e-upTeX, Version 3.141592653-p4.1.2-u2.02-251130-2.6 (utf8.euc) (TeX Live 2026) (preloaded format=platex 2026.12.8)  15 DEC 2026 13:12
 entering extended mode
  restricted \write18 enabled.
  file:line:error style messages enabled.
@@ -434,41 +434,43 @@ Package caption Info: New subtype `subtable' on input line 238.
 \c@subtable=\count332
 )
 ==> First Aid for subcaption.sty applied!
-Package hyperref Info: Option `setpagesize' set `false' on input line 31.
-Package hyperref Info: Option `bookmarksnumbered' set `true' on input line 31.
-Package hyperref Info: Option `bookmarksopen' set `true' on input line 31.
-Package hyperref Info: Option `colorlinks' set `true' on input line 31.
-(/mnt/nfs/hera/nishimura/.TinyTeX/texmf-dist/tex/latex/l3kernel/l3backend-dvipdfmx.def
-File: l3backend-dvipdfmx.def 2026-11-26 L3 backend support: dvipdfmx
-\g__graphics_track_int=\count333
-\g__pdfannot_backend_int=\count334
-\g__pdfannot_backend_link_int=\count335
+Package hyperref Info: Option `setpagesize' set `false' on input line 37.
+Package hyperref Info: Option `bookmarksnumbered' set `true' on input line 37.
+Package hyperref Info: Option `bookmarksopen' set `true' on input line 37.
+Package hyperref Info: Option `colorlinks' set `true' on input line 37.
+(/mnt/nfs/hera/nishimura/.TinyTeX/texmf-dist/tex/latex/l3kernel/l3backend-dvips.def
+File: l3backend-dvips.def 2026-11-26 L3 backend support: dvips
+\l__pdfannot_backend_content_box=\box134
+\l__pdfannot_backend_model_box=\box135
+\g__pdfannot_backend_int=\count333
+\g__pdfannot_backend_link_int=\count334
+\g__pdfannot_backend_link_sf_int=\count335
 ) (./thesis.aux)
 \openout1 = `thesis.aux'.
 
-LaTeX Font Info:    Checking defaults for OML/cmm/m/it on input line 50.
-LaTeX Font Info:    ... okay on input line 50.
-LaTeX Font Info:    Checking defaults for OMS/cmsy/m/n on input line 50.
-LaTeX Font Info:    ... okay on input line 50.
-LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 50.
-LaTeX Font Info:    ... okay on input line 50.
-LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 50.
-LaTeX Font Info:    ... okay on input line 50.
-LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 50.
-LaTeX Font Info:    ... okay on input line 50.
-LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 50.
-LaTeX Font Info:    ... okay on input line 50.
-LaTeX Font Info:    Checking defaults for U/cmr/m/n on input line 50.
-LaTeX Font Info:    ... okay on input line 50.
-LaTeX Font Info:    Checking defaults for JY1/mc/m/n on input line 50.
-LaTeX Font Info:    ... okay on input line 50.
-LaTeX Font Info:    Checking defaults for JT1/mc/m/n on input line 50.
-LaTeX Font Info:    ... okay on input line 50.
-LaTeX Font Info:    Checking defaults for PD1/pdf/m/n on input line 50.
-LaTeX Font Info:    ... okay on input line 50.
-LaTeX Font Info:    Checking defaults for PU/pdf/m/n on input line 50.
-LaTeX Font Info:    ... okay on input line 50.
-Package hyperref Info: Link coloring ON on input line 50.
+LaTeX Font Info:    Checking defaults for OML/cmm/m/it on input line 56.
+LaTeX Font Info:    ... okay on input line 56.
+LaTeX Font Info:    Checking defaults for OMS/cmsy/m/n on input line 56.
+LaTeX Font Info:    ... okay on input line 56.
+LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 56.
+LaTeX Font Info:    ... okay on input line 56.
+LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 56.
+LaTeX Font Info:    ... okay on input line 56.
+LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 56.
+LaTeX Font Info:    ... okay on input line 56.
+LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 56.
+LaTeX Font Info:    ... okay on input line 56.
+LaTeX Font Info:    Checking defaults for U/cmr/m/n on input line 56.
+LaTeX Font Info:    ... okay on input line 56.
+LaTeX Font Info:    Checking defaults for JY1/mc/m/n on input line 56.
+LaTeX Font Info:    ... okay on input line 56.
+LaTeX Font Info:    Checking defaults for JT1/mc/m/n on input line 56.
+LaTeX Font Info:    ... okay on input line 56.
+LaTeX Font Info:    Checking defaults for PD1/pdf/m/n on input line 56.
+LaTeX Font Info:    ... okay on input line 56.
+LaTeX Font Info:    Checking defaults for PU/pdf/m/n on input line 56.
+LaTeX Font Info:    ... okay on input line 56.
+Package hyperref Info: Link coloring ON on input line 56.
  (./thesis.out) (./thesis.out)
 \@outlinefile=\write3
 \openout3 = `thesis.out'.
@@ -476,32 +478,32 @@ Package hyperref Info: Link coloring ON on input line 50.
 Package caption Info: Begin \AtBeginDocument code.
 Package caption Info: End \AtBeginDocument code.
 LaTeX Font Info:    Font shape `JT1/mc/m/n' will be
-(Font)              scaled to size 16.60605pt on input line 56.
+(Font)              scaled to size 16.60605pt on input line 62.
 LaTeX Font Info:    Font shape `JY1/mc/m/n' will be
-(Font)              scaled to size 16.60605pt on input line 56.
+(Font)              scaled to size 16.60605pt on input line 62.
 LaTeX Font Info:    Font shape `JT1/mc/m/n' will be
-(Font)              scaled to size 23.90964pt on input line 59.
+(Font)              scaled to size 23.90964pt on input line 65.
 LaTeX Font Info:    Font shape `JY1/mc/m/n' will be
-(Font)              scaled to size 23.90964pt on input line 59.
+(Font)              scaled to size 23.90964pt on input line 65.
 LaTeX Font Info:    Font shape `JT1/mc/m/n' will be
-(Font)              scaled to size 19.9311pt on input line 62.
+(Font)              scaled to size 19.9311pt on input line 68.
 LaTeX Font Info:    Font shape `JY1/mc/m/n' will be
-(Font)              scaled to size 19.9311pt on input line 62.
+(Font)              scaled to size 19.9311pt on input line 68.
 LaTeX Font Info:    Font shape `JT1/mc/m/n' will be
-(Font)              scaled to size 13.83836pt on input line 68.
+(Font)              scaled to size 13.83836pt on input line 75.
 LaTeX Font Info:    Font shape `JY1/mc/m/n' will be
-(Font)              scaled to size 13.83836pt on input line 68.
+(Font)              scaled to size 13.83836pt on input line 75.
  [1
 
 ]
 LaTeX Font Info:    Font shape `JT1/gt/m/n' will be
-(Font)              scaled to size 9.60999pt on input line 81.
+(Font)              scaled to size 9.60999pt on input line 88.
 LaTeX Font Info:    Font shape `JY1/gt/m/n' will be
-(Font)              scaled to size 9.60999pt on input line 81.
+(Font)              scaled to size 9.60999pt on input line 88.
 LaTeX Font Info:    Font shape `JT1/gt/m/n' will be
-(Font)              scaled to size 23.90964pt on input line 81.
+(Font)              scaled to size 23.90964pt on input line 88.
 LaTeX Font Info:    Font shape `JY1/gt/m/n' will be
-(Font)              scaled to size 23.90964pt on input line 81.
+(Font)              scaled to size 23.90964pt on input line 88.
  (./thesis.toc
 LaTeX Font Info:    Font shape `JY1/mc/m/n' will be
 (Font)              scaled to size 6.72699pt on input line 3.
@@ -511,29 +513,29 @@ LaTeX Font Info:    Font shape `JY1/gt/m/n' will be
 (Font)              scaled to size 6.72699pt on input line 3.
 LaTeX Font Info:    Font shape `JY1/gt/m/n' will be
 (Font)              scaled to size 4.805pt on input line 3.
-)
+ [1
+
+])
 \tf@toc=\write4
 \openout4 = `thesis.toc'.
 
- [1
-
-]
+ [2]
 第1章
 LaTeX Font Info:    Font shape `JT1/gt/m/n' will be
-(Font)              scaled to size 19.9311pt on input line 87.
+(Font)              scaled to size 19.9311pt on input line 94.
 LaTeX Font Info:    Font shape `JY1/gt/m/n' will be
-(Font)              scaled to size 19.9311pt on input line 87.
-(./chap1_intro/intro.tex) [1
+(Font)              scaled to size 19.9311pt on input line 94.
+(./chap1_intro/intro.tex [1
 
 
-]
+]) [2]
 第2章
 (./chap2_simu1/simu1.tex
 LaTeX Font Info:    Font shape `JT1/gt/m/n' will be
 (Font)              scaled to size 13.83836pt on input line 6.
 LaTeX Font Info:    Font shape `JY1/gt/m/n' will be
 (Font)              scaled to size 13.83836pt on input line 6.
- [2
+ [3
 
 ]
 File: img/decision_making_model.png Graphic file (type bmp)
@@ -546,16 +548,46 @@ LaTeX Font Info:    Font shape `JT1/gt/m/n' will be
 (Font)              scaled to size 11.53198pt on input line 55.
 LaTeX Font Info:    Font shape `JY1/gt/m/n' will be
 (Font)              scaled to size 11.53198pt on input line 55.
- [3] [4] [5] [6]) [7]
+ [4] [5] [6] [7]) [8]
 第3章
-(./chap5_summary/summary.tex) [8
+(./chap3_simu2/simu2.tex) [9
 
 ]
+第4章
+(./chap4_simu3/simu3.tex) [10
+
+]
+第5章
+(./chap5_simu4/simu4.tex) [11
+
+]
+第6章
+(./chap5_summary/summary.tex) [12
+
+] (./thesis.bbl [13
+
+]
+LaTeX Font Info:    Font shape `JT1/gt/m/it' in size <10> not available
+(Font)              Font shape `JT1/gt/m/n' tried instead on input line 5.
+LaTeX Font Info:    Font shape `JT1/gt/m/n' will be
+(Font)              scaled to size 9.60999pt on input line 5.
+LaTeX Font Info:    Font shape `JY1/gt/m/it' in size <10> not available
+(Font)              Font shape `JY1/gt/m/n' tried instead on input line 5.
+LaTeX Font Info:    Font shape `JY1/gt/m/n' will be
+(Font)              scaled to size 9.60999pt on input line 5.
+)
+
+Package pxjahyper Warning: The driver option 'dvipdfmx' is not given
+(pxjahyper)                as global option. You should add 'dvipdfmx'
+(pxjahyper)                to the option list of \documentclass when
+(pxjahyper)                (at least) using hyperref package.
+(pxjahyper)                    \documentclass[dvipdfmx,...]{...}
+
 
 Package caption Warning: Unused \captionsetup[subfigure] on input line 19.
 See the caption package documentation for explanation.
 
-[9
+[14
 
 ] (./thesis.aux)
  ***********
@@ -564,15 +596,15 @@ LaTeX2e <2026-11-01>
 L3 programming layer <2026-11-26>
  ***********
 Package rerunfilecheck Info: File `thesis.out' has not changed.
-(rerunfilecheck)             Checksum: BDABA161ACE48A956EA8BA2CB5DE3821;1853.
+(rerunfilecheck)             Checksum: 76DC270DD934ADE08FE462AFE2FBD954;3263.
  ) 
 Here is how much of TeX's memory you used:
- 12457 strings out of 469055
- 202636 string characters out of 5454213
- 627405 words of memory out of 5000000
- 41697 multiletter control sequences out of 15000+600000
- 697541 words of font info for 112 fonts, out of 8000000 for 9000
+ 12515 strings out of 469055
+ 203883 string characters out of 5454213
+ 632545 words of memory out of 5000000
+ 41740 multiletter control sequences out of 15000+600000
+ 697527 words of font info for 112 fonts, out of 8000000 for 9000
  19 hyphenation exceptions out of 8191
- 71i,10n,79p,462b,534s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 71i,16n,79p,471b,617s stack positions out of 10000i,1000n,20000p,200000b,200000s
 
-Output written on thesis.dvi (11 pages, 33568 bytes).
+Output written on thesis.dvi (17 pages, 51248 bytes).

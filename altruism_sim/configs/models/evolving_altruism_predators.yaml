@@ -1,0 +1,32 @@
+# evolving_altruism_predators（旧 v4_2 を作り直したもの）:
+# evolving_altruism（旧 v4_4）に捕食者を加えたモデル。v4_4 との違いは次の 3 点だけ。
+#   1. 環境に捕食者が居る
+#   2. 入力に predator（周囲 3x3 に捕食者が居るか）を追加
+#   3. 移動に「捕食者に近づく」「捕食者の居ないマスへ」を追加
+#      行動数は 2 のべき乗である必要があるので、余った 2 枠はランダム移動にして 8 種（3 ビット）にした
+# 回避は v4_4 と同じく対象が周囲に居るときだけ実行する。重み行列は 4 行 x 5 列（4 行目が譲渡）
+description: "evolving_altruism_predators: evolving_altruism + predators (predator input, approach/avoid predator)"
+observations: [food, other, self_starving, other_starving, predator]
+movement:
+  actions:
+    - approach_food      # 000
+    - approach_other     # 001
+    - approach_predator  # 010
+    - random             # 011
+    - avoid_food         # 100 餌の無いマスへ
+    - avoid_other        # 101 他個体の居ないマスへ
+    - avoid_predator     # 110 捕食者の居ないマスへ
+    - random             # 111
+  avoid_requires_target: true
+altruism:
+  source: gene
+  condition: neighbor
+transfer: {amount: 1.0, cap: none}
+predators:
+  enabled: true
+  initial_prob: 0.001
+  # 0.00015: v4_4 と同じ餌条件・100 万ステップで、死亡ライン -125〜-5 は全滅せず、
+  # -4.5〜-0.5 は全滅しやすくなる値（2026-12-12、各 6 試行で調整。旧 v4_2 は 0.003）
+  step_prob: 0.00015
+  attack_cost: 3.0
+  empty_steps: 3

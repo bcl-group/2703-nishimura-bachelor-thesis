@@ -1,0 +1,12 @@
+# mixed_altruists（旧 mix）: 利他個体と非利他個体を半数ずつ混ぜる。形質は親から子へ遺伝（突然変異しない）
+description: "mixed_altruists (old mix): altruists and non-altruists (inherited trait)"
+observations: [food, other, self_starving, other_starving]
+movement:
+  actions: [approach_food, approach_other, avoid_food, avoid_other]
+  avoid_requires_target: true
+altruism:
+  source: trait
+  condition: starving_pair
+  initial_altruists: 10
+world: {initial_agents: 20}
+transfer: {amount: 1.0, cap: none}

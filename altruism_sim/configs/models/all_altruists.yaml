@@ -1,0 +1,11 @@
+# all_altruists（旧 v2_1）: 全個体が利他形質を持つ。自分が飢餓でなく相手が飢餓のときだけ譲渡
+description: "all_altruists (old v2_1): every agent is altruist (starving_pair)"
+observations: [food, other, self_starving, other_starving]
+movement:
+  actions: [approach_food, approach_other, avoid_food, avoid_other]
+  avoid_requires_target: true
+altruism:
+  source: trait
+  condition: starving_pair
+  initial_altruists: all
+transfer: {amount: 1.0, cap: none}

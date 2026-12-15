@@ -1,0 +1,8 @@
+# 例: 2 つの要因を同時にスイープする（死亡ライン × 餌の発生確率）
+# 新しい条件を試すときは、このようなファイルを 1 つ足すだけでよい
+experiment_name: example_two_factor
+model: evolving_altruism
+simulation: {total_steps: 200000, eval_start_step: 100001, num_runs: 5, workers: 15}
+sweep:
+  energy.death_threshold: [-100, -20, -5]
+  food.step_prob: [0.003, 0.005, 0.01]

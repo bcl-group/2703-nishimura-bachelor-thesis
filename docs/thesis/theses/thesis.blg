@@ -1,0 +1,47 @@
+This is upBibTeX, Version 0.99e-j0.36-u2.02 (utf8.euc) (TeX Live 2026)
+Capacity: max_strings=200000, hash_size=200000, hash_prime=170003
+The top-level auxiliary file: thesis.aux
+The style file: junsrt.bst
+Database file #1: reference.bib
+You've used 8 entries,
+            2270 wiz_defined-function locations,
+            595 strings with 5090 characters,
+and the built_in function-call counts, 2830 in all, are:
+= -- 250
+> -- 41
+< -- 19
++ -- 19
+- -- 11
+* -- 143
+:= -- 317
+add.period$ -- 24
+call.type$ -- 8
+change.case$ -- 7
+chr.to.int$ -- 0
+cite$ -- 8
+duplicate$ -- 199
+empty$ -- 271
+format.name$ -- 22
+if$ -- 712
+int.to.chr$ -- 0
+int.to.str$ -- 8
+missing$ -- 9
+newline$ -- 43
+num.names$ -- 8
+pop$ -- 41
+preamble$ -- 1
+purify$ -- 0
+quote$ -- 0
+skip$ -- 171
+stack$ -- 0
+substring$ -- 187
+swap$ -- 84
+text.length$ -- 19
+text.prefix$ -- 0
+top$ -- 0
+type$ -- 0
+warning$ -- 0
+while$ -- 27
+width$ -- 9
+write$ -- 90
+is.kanji.str$ -- 82

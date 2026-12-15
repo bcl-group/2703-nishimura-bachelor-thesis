@@ -1,6 +1,6 @@
-\documentclass[dvipdfmx, a4j, 12pt]{jsreport}
-\usepackage{graphicx}
-\usepackage{color}
+\documentclass[a4j, 12pt]{jsreport}
+\usepackage[dvipdfmx]{graphicx}
+\usepackage[dvipdfmx]{color}
 \usepackage{amsmath}
 \usepackage{ascmac}
 \usepackage{here}
@@ -8,15 +8,21 @@
 \usepackage{mathtools}
 \usepackage{url}
 \usepackage{cite}
-% hyperrefの設定
-\usepackage{hyperref}
+%hypterlinkの設定
+\usepackage[dvipdfmx]{hyperref}
 \usepackage{pxjahyper}
 \usepackage{multicol}
 \usepackage{afterpage}
-% サブキャプション, subrefformatはsubref表示のフォーマットを指定(parensは括弧付き, simpleは括弧なし)
+%サブキャプション, subrefformatはsubref表示のフォーマットを指定(parensは括弧付き, simpleは括弧なし)
 \usepackage[subrefformat=simple]{subcaption}
 % サブキャプションの設定（左詰め，キャプションが1行で自動的に中央寄せになることをoff）
-\captionsetup[subfigure]{labelformat=simple, font={bf, Large}, justification=raggedright, singlelinecheck=off}
+\captionsetup[subfigure]{labelformat=simple, font={bf, Large}, justification=raggedright, singlelinecheck=off} % 小文字
+% \captionsetup[subfigure]{labelformat=simple, font={sc, Large}, justification=raggedright, singlelinecheck=off} % 大文字
+
+% % subcapのラベルを大文字に変更（小文字にするときは\alph）← captionsetupのfontで設定してもrefで参照したときに小文字になる．．．
+% \renewcommand{\thesubfigure}{\alph{subfigure}} 
+% \usepackage{graphicx}
+% \usepackage[FIGTOPCAP,nooneline]{subfigure}
 
 
 \hypersetup{% hyperrefオプションリスト
@@ -59,7 +65,8 @@
             \Huge {卒業論文}\\
             
             \vspace*{2cm}
-            \huge {利他的な行動についての研究}\\
+            \huge {相手が誰であるかに関する情報を必要としないエージェント集団における、
+            自己の損失を伴う利他行動の進化・維持}\\
             
             \vspace*{4cm}
             \LARGE {指導教員~~~西井~淳~教授}\\
@@ -90,28 +97,28 @@
     \chapter{シミュレーション実験1}\label{chap:simu1}
     \input{chap2_simu1/simu1.tex}
 
-    % \chapter{シミュレーション実験2}\label{chap:simu2}
-    % \input{chap3_simu2/simu2.tex}
+    \chapter{シミュレーション実験2}\label{chap:simu2}
+    \input{chap3_simu2/simu2.tex}
 
-    % \chapter{シミュレーション実験3}\label{chap:simu3}
-    % \input{chap4_simu3/simu3.tex}
+    \chapter{シミュレーション実験3}\label{chap:simu3}
+    \input{chap4_simu3/simu3.tex}
+
+    \chapter{シミュレーション実験4}\label{chap:simu4}
+    \input{chap5_simu4/simu4.tex}
 
     \chapter{まとめ}\label{chap:summary}
     \input{chap5_summary/summary.tex}
 
     \chapter*{謝辞}
     \addcontentsline{toc}{chapter}{謝辞}
-    本研究を進めるにあたり，西井淳教授には専門的知識から予稿集や論文の書き方，研究の進め方に至るまで多大なご指導ご鞭撻を賜りました．
-    ここに深く感謝申し上げます．
-    小林泰良助教には研究に必要な知識の習得や本卒業論文を執筆するにあたり，様々なご助言・ご協力をいただきました．
-    ここに御礼申し上げます．
-    また，本卒業論文の作成にご協力いただきました生体情報システム研究室の皆様に
-    感謝申し上げます．
 
-    % 参考文献（本文中で\cite{}を使用する際にコメントを外してください）
-    % \bibliographystyle{junsrt}
-    % \bibliography{reference}
-    
+
+    % \appendix
+    % \input{appendix/appendix.tex}
+
+    \bibliographystyle{junsrt}
+    % \nocite{*}
+    \bibliography{reference}
 
 
 \end{document}

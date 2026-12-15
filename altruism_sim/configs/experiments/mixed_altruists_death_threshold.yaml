@@ -1,0 +1,11 @@
+# mixed_altruists（旧 mix）: 旧 exp_mix.json と同じ条件（死亡ラインのスイープ）
+experiment_name: mixed_altruists_death_threshold
+model: mixed_altruists
+simulation:
+  total_steps: 1000000
+  eval_start_step: 500001
+  num_runs: 10
+  workers: 15
+food: {initial_prob: 0.1, step_prob: 0.005, durability: 3}
+sweep:
+  energy.death_threshold: [-125, -105, -85, -65, -45, -25, -5, -4.5, -3.5, -2.5, -1.5, -0.5]

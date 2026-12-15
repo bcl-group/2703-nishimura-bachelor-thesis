@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "altsim"
+version = "0.1.0"
+description = "Evolution of altruism without kinship or reciprocity information"
+requires-python = ">=3.10"
+dependencies = ["numpy", "pandas", "pyyaml"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: 時間のかかるテスト（-m slow で実行）"]
+addopts = "-m 'not slow'"

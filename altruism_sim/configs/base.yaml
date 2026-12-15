@@ -1,0 +1,87 @@
+# =====================================================================
+# base.yaml : すべての設定項目とその既定値（ここが唯一の定義場所）
+#
+# 設定は次の順に重ねられ、後のものが前のものを上書きする:
+#   base.yaml -> models/<model>.yaml -> experiments/<exp>.yaml -> --set a.b=値
+# ここに無いキーを他のファイルに書くとエラーになる（タイプミス防止）。
+# =====================================================================
+
+experiment_name: default
+model: null              # configs/models/<model>.yaml を読み込む（実験ファイルで指定）
+description: ""
+
+simulation:
+  total_steps: 200000
+  eval_start_step: 100001  # このステップ以降（この値を含む）を評価区間として集計
+  num_runs: 10             # 条件ごとの試行回数
+  workers: 4               # 並列プロセス数
+  record_every: 5000       # 時系列を記録する間隔（0 で記録しない）
+  record_runs: all         # 時系列を記録する試行: all / first
+  record_genotypes: false  # 遺伝子型の頻度を時系列に記録するか
+
+seed:
+  base_seed: 42
+  # true : 全てのグリッド条件で同じ乱数シード列を使う（旧コードと同じ。条件間の比較が対応のある比較になる）
+  # false: 条件ごとに独立なシードを使う
+  share_across_conditions: true
+
+world:
+  field_size: 10           # トーラス盤面の一辺
+  initial_agents: 20
+
+food:
+  initial_prob: 0.1        # 初期に各セルへ餌が置かれる確率
+  step_prob: 0.005         # 毎ステップ各セルへ餌が置かれる確率（既存の餌は耐久値がリセットされる）
+  durability: 3            # 1 セルの餌で食べられる回数（正の整数）
+  reward: 1.0              # 1 回食べたときのエネルギー
+
+energy:
+  loss_per_step: 0.1
+  death_threshold: -50.0   # エネルギーがこの値以下で死亡
+  life_left: 5.0           # 「飢餓状態」= エネルギー <= death_threshold + life_left
+  clone_threshold: 100.0   # エネルギーがこの値以上で分裂
+
+reproduction:
+  mutation_rate: 0.05      # 分裂時に重みの各ビットが反転する確率
+  # reset: 親子ともエネルギー 0 から（旧コードの挙動。余剰エネルギーは消える）
+  # split: 親のエネルギーを親子で半分ずつ
+  energy_mode: reset
+
+# 観測（ニューラルネットの入力）。名前は src/altsim/components/observations.py に登録されたもの
+# 並び順がそのまま重み行列の列の順になる
+observations: [food, other, self_starving, other_starving]
+
+movement:
+  # 移動行動の表。出力ビット列（上位ビットから）を整数にした番号 -> 行動名
+  # 要素数は 2, 4, 8, ... （2 のべき乗）。名前は components/movement.py に登録されたもの
+  actions: [approach_food, approach_other, avoid_food, avoid_other]
+  # true : avoid_* は回避対象が周囲に居るときだけ実行し、居なければランダム移動（no_altruism / all_altruists / evolving_altruism 型）
+  # false: 常に対象の無いセルへ移動（旧 v4_1 / v4_2 の挙動。現在のモデルでは使っていない）
+  avoid_requires_target: true
+
+altruism:
+  # none : 誰も譲渡しない
+  # trait: 個体ごとの固定形質（0/1）。子は親の値を引き継ぐ（no_altruism, all_altruists, mixed_altruists）
+  # gene : 重み行列に 1 行追加し、その出力ビットで譲渡するか決める（evolving_altruism*）
+  source: none
+  # 譲渡の条件。components/altruism.py に登録されたもの
+  #   neighbor      : 周囲に他個体が居れば譲渡
+  #   starving_pair : 自分は飢餓でなく、相手が飢餓のときだけ譲渡
+  condition: neighbor
+  initial_altruists: 0     # source=trait のときに形質 1 で始まる個体数（整数 または "all"）
+
+transfer:
+  amount: 1.0
+  # none     : 上限なし（譲渡で死亡ラインを割ってもよい。旧 v1_1/v2_1/v4_x の挙動）
+  # available: 「エネルギー - 消費 - 死亡ライン」までに制限（旧 v1/v4/v5 の挙動）
+  cap: none
+
+predators:
+  enabled: false
+  initial_prob: 0.0
+  step_prob: 0.0
+  attack_cost: 3.0         # 攻撃 1 回で失うエネルギー
+  empty_steps: 3           # 周囲に個体が居ない状態がこのステップ数続くと消える
+
+# グリッドサーチ: { "ドット区切りのキー": [値, ...] } の直積を全て実行する
+sweep: {}

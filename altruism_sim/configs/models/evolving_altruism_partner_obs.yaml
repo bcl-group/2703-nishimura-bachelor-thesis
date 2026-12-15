@@ -1,0 +1,11 @@
+# evolving_altruism_partner_obs: evolving_altruism に「相手がこれまでに一度でも譲渡したことがあるか」の入力を追加
+# （旧 v4_3 は「相手が前のステップで譲渡ビットを出したか」= 観測 other_level だった。戻すときは other_ever_gave を other_level にする）
+description: "evolving_altruism_partner_obs: evolving_altruism + whether the neighbor has ever transferred energy, as input"
+observations: [food, other, other_ever_gave, self_starving, other_starving]
+movement:
+  actions: [approach_food, approach_other, avoid_food, avoid_other]
+  avoid_requires_target: true
+altruism:
+  source: gene
+  condition: neighbor
+transfer: {amount: 1.0, cap: none}

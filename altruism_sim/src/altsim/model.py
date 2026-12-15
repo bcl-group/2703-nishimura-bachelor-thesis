@@ -1,0 +1,364 @@
+"""World: 盤面と個体集団の状態、および 1 ステップの処理。
+
+1 ステップの処理順序はこのファイルの World.step() にだけ書かれている。
+バージョンごとの違いは設定と components/ の部品で表す。
+
+処理順序（全個体が「ステップ開始時のスナップショット」を見て同時に行動する）:
+  1. スナップショットを取る（位置・エネルギー・餌・捕食者・利他レベル）
+  2. 各個体が周囲を観測する（近傍の相手・餌・方向のランダム選択もここ）
+  3. 重み × 観測 mod 2 で出力ビットを決める（全個体まとめて行列計算）
+  4. 移動先と譲渡を決める
+  5. 全個体が同時に移動する
+  6. （捕食者あり）移動後の位置で捕食者が攻撃する
+  7. 移動先の餌を取り合う（足りなければ抽選）
+  8. エネルギー更新: E = E0 - 消費 - 譲渡 + 受取 + 餌 - 攻撃、年齢 +1
+  9. 死亡（E <= death_threshold）→ 分裂（E >= clone_threshold）
+ 10. 餌を減らす →（捕食者あり）捕食者の消滅・発生 → 餌の発生
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from .components import altruism as alt
+from .components.context import Ctx
+from .components.movement import MOVES, MoveParams
+from .components.observations import OBSERVATIONS
+from .rng import Rng
+
+
+@dataclass
+class StepInfo:
+    """1 ステップで何が起きたか（集計・テスト用）。配列は全てステップ開始時の個体番号順。"""
+
+    n_acting: int
+    groups: np.ndarray          # ステップ開始時の level（trait のときの集団分け用）
+    has_neighbor: np.ndarray    # bool
+    gave: np.ndarray            # bool, 譲渡した
+    labels: list[str]           # 実際に行った移動のラベル
+    energy_before: np.ndarray
+    given: np.ndarray
+    received: np.ndarray
+    food_gain: np.ndarray
+    damage: np.ndarray
+    energy_after: np.ndarray    # 死亡・分裂処理の前
+    died: np.ndarray            # bool
+    cloned: np.ndarray          # bool
+    death_ages: np.ndarray
+    death_groups: np.ndarray
+    food_consumed: int
+    attacks: int
+
+
+def neighbor_cell_table(size: int) -> list[list[list[tuple[int, int]]]]:
+    """table[x][y] = (x, y) を中心とする 3x3 のセル（小さい盤面では重複を除く）。"""
+    table = []
+    for x in range(size):
+        row = []
+        for y in range(size):
+            xs = list(dict.fromkeys((x + d) % size for d in (-1, 0, 1)))
+            ys = list(dict.fromkeys((y + d) % size for d in (-1, 0, 1)))
+            row.append([(nx, ny) for nx in xs for ny in ys])
+        table.append(row)
+    return table
+
+
+class World:
+    def __init__(self, cfg: dict, rng: Rng, *, populate: bool = True):
+        self.cfg = cfg
+        self.rng = rng
+        self.size = int(cfg["world"]["field_size"])
+        self.cells = neighbor_cell_table(self.size)
+
+        self.obs_fns = [OBSERVATIONS[name] for name in cfg["observations"]]
+        self.move_fns = [MOVES[name] for name in cfg["movement"]["actions"]]
+        self.move_params = MoveParams(bool(cfg["movement"]["avoid_requires_target"]))
+        self.n_move_bits = int(np.log2(len(self.move_fns)))
+        self.source = cfg["altruism"]["source"]
+        self.condition = alt.CONDITIONS[cfg["altruism"]["condition"]]
+        self.n_outputs = self.n_move_bits + (1 if self.source == "gene" else 0)
+        self.weight_shape = (self.n_outputs, len(self.obs_fns))
+        # 出力ビット（上位から）-> 行動番号
+        self.bit_values = np.array([2 ** (self.n_move_bits - 1 - k) for k in range(self.n_move_bits)])
+
+        e = cfg["energy"]
+        self.loss = float(e["loss_per_step"])
+        self.death_threshold = float(e["death_threshold"])
+        self.starvation_threshold = self.death_threshold + float(e["life_left"])
+        self.clone_threshold = float(e["clone_threshold"])
+        self.mutation_rate = float(cfg["reproduction"]["mutation_rate"])
+        self.energy_mode = cfg["reproduction"]["energy_mode"]
+        self.transfer_amount = float(cfg["transfer"]["amount"])
+        self.transfer_cap = cfg["transfer"]["cap"]
+        self.food_reward = float(cfg["food"]["reward"])
+        self.food_durability = int(cfg["food"]["durability"])
+        self.pred_cfg = cfg["predators"]
+        self.predators_enabled = bool(self.pred_cfg["enabled"])
+
+        # 個体の状態（個体 i の値 = 各配列の i 番目）
+        self.pos = np.zeros((0, 2), dtype=np.int64)
+        self.energy = np.zeros(0, dtype=float)
+        self.age = np.zeros(0, dtype=np.int64)
+        self.level = np.zeros(0, dtype=np.int64)
+        self.ever_gave = np.zeros(0, dtype=bool)   # 生まれてから一度でも譲渡したか
+        self.weights = np.zeros((0, *self.weight_shape), dtype=np.int64)
+
+        self.food = np.zeros((self.size, self.size), dtype=np.int64)
+        self.predators = np.zeros((self.size, self.size), dtype=bool)
+        self.predator_empty = np.zeros((self.size, self.size), dtype=np.int64)
+        self.step_count = 0
+
+        if populate:
+            self._populate()
+
+    # ------------------------------------------------------------------
+    # 初期化
+    # ------------------------------------------------------------------
+    def _populate(self) -> None:
+        n = int(self.cfg["world"]["initial_agents"])
+        py = self.rng.py
+        self.pos = np.array([(py.randrange(self.size), py.randrange(self.size)) for _ in range(n)],
+                            dtype=np.int64).reshape(-1, 2)
+        self.energy = np.zeros(n, dtype=float)
+        self.age = np.zeros(n, dtype=np.int64)
+        self.weights = self.rng.np.integers(0, 2, size=(n, *self.weight_shape), dtype=np.int64)
+        self.level = np.zeros(n, dtype=np.int64)
+        self.ever_gave = np.zeros(n, dtype=bool)
+        if self.source == "trait":
+            k = self.cfg["altruism"]["initial_altruists"]
+            k = n if k == "all" else int(k)
+            levels = np.array([1] * k + [0] * (n - k), dtype=np.int64)
+            self.rng.np.shuffle(levels)
+            self.level = levels
+        self.spawn_food(float(self.cfg["food"]["initial_prob"]))
+        if self.predators_enabled:
+            self.spawn_predators(float(self.pred_cfg["initial_prob"]))
+
+    def set_state(self, *, positions, energies=None, weights=None, levels=None, ages=None,
+                  ever_gave=None, food=None, predators=None) -> None:
+        """テストや解析のために状態を直接与える。"""
+        positions = np.asarray(positions, dtype=np.int64).reshape(-1, 2)
+        n = len(positions)
+        self.pos = positions % self.size
+        self.energy = np.zeros(n) if energies is None else np.asarray(energies, dtype=float)
+        self.age = np.zeros(n, dtype=np.int64) if ages is None else np.asarray(ages, dtype=np.int64)
+        self.level = np.zeros(n, dtype=np.int64) if levels is None else np.asarray(levels, dtype=np.int64)
+        self.ever_gave = np.zeros(n, dtype=bool) if ever_gave is None else np.asarray(ever_gave, dtype=bool)
+        if weights is None:
+            self.weights = np.zeros((n, *self.weight_shape), dtype=np.int64)
+        else:
+            self.weights = np.asarray(weights, dtype=np.int64).reshape(n, *self.weight_shape)
+        if food is not None:
+            self.food = np.asarray(food, dtype=np.int64).copy()
+        if predators is not None:
+            self.predators = np.asarray(predators, dtype=bool).copy()
+            self.predator_empty = np.zeros((self.size, self.size), dtype=np.int64)
+
+    # ------------------------------------------------------------------
+    # 環境
+    # ------------------------------------------------------------------
+    def spawn_food(self, prob: float) -> None:
+        """各セル独立に確率 prob で餌を置く（既にある餌は耐久値がリセットされる）。"""
+        mask = self.rng.np.random((self.size, self.size)) < prob
+        self.food[mask] = self.food_durability
+
+    def spawn_predators(self, prob: float) -> None:
+        """捕食者の居ないセルに確率 prob で捕食者を置く（重ならない）。"""
+        trials = self.rng.np.random((self.size, self.size)) < prob
+        new = trials & ~self.predators
+        self.predators[new] = True
+        self.predator_empty[new] = 0
+
+    def update_predators(self) -> None:
+        """周囲 3x3 に個体が居ない状態が empty_steps 続いた捕食者は消える。"""
+        occupied = np.zeros((self.size, self.size), dtype=bool)
+        if len(self.pos):
+            occupied[self.pos[:, 0], self.pos[:, 1]] = True
+        for px, py in np.argwhere(self.predators):
+            nearby = any(occupied[c] for c in self.cells[px][py])
+            if nearby:
+                self.predator_empty[px, py] = 0
+            else:
+                self.predator_empty[px, py] += 1
+                if self.predator_empty[px, py] >= int(self.pred_cfg["empty_steps"]):
+                    self.predators[px, py] = False
+                    self.predator_empty[px, py] = 0
+
+    @property
+    def population(self) -> int:
+        return len(self.pos)
+
+    # ------------------------------------------------------------------
+    # 1 ステップ
+    # ------------------------------------------------------------------
+    def step(self) -> StepInfo:
+        py = self.rng.py
+        n = self.population
+        size = self.size
+
+        # 1. スナップショット
+        pos0 = [tuple(p) for p in self.pos.tolist()]
+        energy0 = self.energy.copy()
+        e0 = energy0.tolist()
+        level0 = self.level.copy()
+        lv0 = level0.tolist()
+        eg0 = self.ever_gave.tolist()
+        food0 = self.food.copy()
+        food_l = food0.tolist()
+        pred_l = self.predators.tolist() if self.predators_enabled else None
+        occupied: dict = {}
+        for i, cell in enumerate(pos0):
+            occupied.setdefault(cell, []).append(i)
+        starve = self.starvation_threshold
+
+        # 2. 観測
+        ctxs: list[Ctx] = []
+        obs = np.zeros((n, len(self.obs_fns)), dtype=np.int64)
+        for i, (x, y) in enumerate(pos0):
+            cells = self.cells[x][y]
+            others = [j for c in cells for j in occupied.get(c, ()) if j != i]
+            food_cells = [c for c in cells if food_l[c[0]][c[1]] > 0]
+            pred_cells = [c for c in cells if pred_l[c[0]][c[1]]] if pred_l is not None else []
+            nb = py.choice(others) if others else None
+            ctx = Ctx(
+                index=i, x=x, y=y, size=size, cells=cells, others=others, neighbor=nb,
+                food_cells=food_cells,
+                food_target=py.choice(food_cells) if food_cells else None,
+                predator_cells=pred_cells,
+                predator_target=py.choice(pred_cells) if pred_cells else None,
+                random_dir=(py.choice((-1, 0, 1)), py.choice((-1, 0, 1))),
+                energy=e0[i],
+                starving=e0[i] <= starve,
+                neighbor_energy=e0[nb] if nb is not None else None,
+                neighbor_starving=nb is not None and e0[nb] <= starve,
+                neighbor_level=lv0[nb] if nb is not None else 0,
+                neighbor_ever_gave=nb is not None and eg0[nb],
+                neighbor_pos=pos0[nb] if nb is not None else None,
+                occupied=occupied, food=food_l, predators=pred_l,
+            )
+            ctxs.append(ctx)
+            for k, fn in enumerate(self.obs_fns):
+                obs[i, k] = fn(ctx)
+
+        # 3. 出力ビット = 重み × 観測 mod 2
+        outputs = np.einsum("noi,ni->no", self.weights, obs) % 2 if n else np.zeros((0, self.n_outputs), int)
+        action_ids = (outputs[:, : self.n_move_bits] @ self.bit_values).tolist() if n else []
+        gene_bits = outputs[:, -1].tolist() if (n and self.source == "gene") else [0] * n
+
+        # 4. 移動先と譲渡を決める
+        dest: list[tuple[int, int]] = []
+        labels: list[str] = []
+        given = np.zeros(n)
+        received = np.zeros(n)
+        gave = np.zeros(n, dtype=bool)
+        for i, ctx in enumerate(ctxs):
+            d, label = self.move_fns[action_ids[i]](ctx, self.rng, self.move_params)
+            dest.append(d)
+            labels.append(label)
+            if alt.wants_to_give(self.source, lv0[i], gene_bits[i]) and self.condition(ctx):
+                amount = alt.transfer_amount(self.transfer_amount, self.transfer_cap,
+                                             e0[i], self.loss, self.death_threshold)
+                if amount > 0:
+                    given[i] += amount
+                    received[ctx.neighbor] += amount
+                    gave[i] = True
+
+        # 5. 同時に移動
+        new_pos = np.array(dest, dtype=np.int64).reshape(-1, 2)
+
+        # 6. 捕食者の攻撃（移動後の位置で、各捕食者が周囲の 1 体をランダムに攻撃）
+        damage = np.zeros(n)
+        attacks = 0
+        if self.predators_enabled and n:
+            by_cell: dict = {}
+            for i, d in enumerate(dest):
+                by_cell.setdefault(d, []).append(i)
+            for px, pyy in np.argwhere(self.predators).tolist():
+                nearby = [i for c in self.cells[px][pyy] for i in by_cell.get(c, ())]
+                if nearby:
+                    damage[py.choice(nearby)] += float(self.pred_cfg["attack_cost"])
+                    attacks += 1
+
+        # 7. 餌の取り合い（同じセルに餌の残り回数より多く来たら抽選）
+        food_gain = np.zeros(n)
+        consumed = np.zeros_like(food0)
+        claims: dict = {}
+        for i, d in enumerate(dest):
+            if food_l[d[0]][d[1]] > 0:
+                claims.setdefault(d, []).append(i)
+        for cell in sorted(claims):
+            claimants = claims[cell]
+            units = food_l[cell[0]][cell[1]]
+            winners = claimants if len(claimants) <= units else py.sample(claimants, units)
+            food_gain[winners] = self.food_reward
+            consumed[cell] = len(winners)
+
+        # 8. エネルギー更新
+        energy_after = energy0 - self.loss - given + received + food_gain - damage
+        age_after = self.age + 1
+
+        # 利他レベルの更新（gene: 今回の出力ビットを記録 / trait: 固定 / none: 0）
+        if self.source == "gene":
+            new_level = np.array(gene_bits, dtype=np.int64)
+        else:
+            new_level = level0
+        # 譲渡経験（一度 True になったら死ぬまで True。次ステップの other_ever_gave 観測に使う）
+        new_ever_gave = self.ever_gave | gave
+
+        # 9. 死亡と分裂
+        died = energy_after <= self.death_threshold
+        cloned = ~died & (energy_after >= self.clone_threshold)
+        alive = ~died
+        death_ages = age_after[died]
+        death_groups = level0[died]
+
+        parents = np.flatnonzero(cloned)
+        parent_energy = energy_after.copy()
+        if self.energy_mode == "reset":
+            parent_energy[parents] = 0.0
+            child_energy = np.zeros(len(parents))
+        else:  # split
+            half = energy_after[parents] / 2.0
+            parent_energy[parents] = half
+            child_energy = half
+        child_weights = self._mutate(self.weights[parents])
+        # 子の利他レベル: trait は親から遺伝、gene は 0 から（まだ一度も行動していない）
+        child_level = new_level[parents] if self.source == "trait" else np.zeros(len(parents), np.int64)
+
+        self.pos = np.concatenate([new_pos[alive], new_pos[parents]])
+        self.energy = np.concatenate([parent_energy[alive], child_energy])
+        self.age = np.concatenate([age_after[alive], np.zeros(len(parents), np.int64)])
+        self.level = np.concatenate([new_level[alive], child_level])
+        # 子はまだ一度も譲渡していない
+        self.ever_gave = np.concatenate([new_ever_gave[alive], np.zeros(len(parents), bool)])
+        self.weights = np.concatenate([self.weights[alive], child_weights])
+
+        # 10. 餌と捕食者
+        self.food = food0 - consumed
+        if self.predators_enabled:
+            self.update_predators()
+            self.spawn_predators(float(self.pred_cfg["step_prob"]))
+        self.spawn_food(float(self.cfg["food"]["step_prob"]))
+        self.step_count += 1
+
+        return StepInfo(
+            n_acting=n, groups=level0, has_neighbor=np.array([c.neighbor is not None for c in ctxs], bool),
+            gave=gave, labels=labels, energy_before=energy0, given=given, received=received,
+            food_gain=food_gain, damage=damage, energy_after=energy_after, died=died, cloned=cloned,
+            death_ages=death_ages, death_groups=death_groups,
+            food_consumed=int(consumed.sum()), attacks=attacks,
+        )
+
+    def _mutate(self, weights: np.ndarray) -> np.ndarray:
+        if len(weights) == 0:
+            return weights.copy()
+        flip = self.rng.np.random(weights.shape) < self.mutation_rate
+        return np.where(flip, 1 - weights, weights)
+
+    def genotype_counts(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for w in self.weights.reshape(len(self.weights), -1):
+            key = "".join(map(str, w.tolist()))
+            counts[key] = counts.get(key, 0) + 1
+        return counts

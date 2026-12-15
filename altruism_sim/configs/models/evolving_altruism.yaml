@@ -1,0 +1,11 @@
+# evolving_altruism（旧 v4_4）: 重み行列の 3 行目の出力で譲渡するか決める（遺伝子として進化）。
+# 回避は対象が周囲に居るときだけ（no_altruism と同じ移動）
+description: "evolving_altruism (old v4_4): altruism as an evolving output bit, avoid only when target exists"
+observations: [food, other, self_starving, other_starving]
+movement:
+  actions: [approach_food, approach_other, avoid_food, avoid_other]
+  avoid_requires_target: true
+altruism:
+  source: gene
+  condition: neighbor
+transfer: {amount: 1.0, cap: none}

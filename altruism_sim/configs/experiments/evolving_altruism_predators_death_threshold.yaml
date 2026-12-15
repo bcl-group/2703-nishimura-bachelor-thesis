@@ -1,0 +1,11 @@
+# evolving_altruism_predators: evolving_altruism_death_threshold と同じ条件（餌・ステップ数・死亡ライン）に捕食者を加えたもの
+experiment_name: evolving_altruism_predators_death_threshold
+model: evolving_altruism_predators
+simulation:
+  total_steps: 1000000
+  eval_start_step: 500001
+  num_runs: 10
+  workers: 15
+food: {initial_prob: 0.1, step_prob: 0.005, durability: 3}
+sweep:
+  energy.death_threshold: [-125, -105, -85, -65, -45, -25, -5, -4.5, -3.5, -2.5, -1.5, -0.5]
