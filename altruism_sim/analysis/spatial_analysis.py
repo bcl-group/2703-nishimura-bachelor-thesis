@@ -57,6 +57,7 @@ def main(argv=None):
                    help="時間推移とマップの例を描く死亡閾値")
     p.add_argument("--out", default=str(C.FIG_DIR))
     p.add_argument("--root", default=None, help="結果の置き場所（既定: results/）")
+    p.add_argument("--prefix", default="thesis_dt_", help="実験名の先頭（本番は thesis_final_dt_）")
     args = p.parse_args(argv)
     C.ROOT = Path(args.root) if args.root else None
     out = Path(args.out)
@@ -64,7 +65,7 @@ def main(argv=None):
 
     all_runs, tests = [], []
     for board in args.boards:
-        results = C.load_available([f"thesis_dt_{m}_{board}" for m in MODELS])
+        results = C.load_available([f"{args.prefix}{m}_{board}" for m in MODELS])
         if not results:
             continue
         runs = pd.concat([C.with_labels(r, run_level_spatial(r)).assign(experiment=name, board=board)
