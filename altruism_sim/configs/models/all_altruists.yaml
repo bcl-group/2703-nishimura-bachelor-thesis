@@ -1,5 +1,6 @@
-# all_altruists（旧 v2_1）: 全個体が利他形質を持つ。自分が飢餓でなく相手が飢餓のときだけ譲渡
-description: "all_altruists (old v2_1): every agent is altruist (starving_pair)"
+# all_altruists（旧 v2_1 を元にしたモデル）: 全個体が利他形質を持つ。自分が飢餓でなく相手が飢餓のときだけ譲渡
+# 行動決定は base.yaml の network（既定: 3 値重み + ステップ関数、2026-12-17 から）。旧コードと同じ方式にするには network: {activation: parity, weight_values: [0, 1]}
+description: "all_altruists: every agent is altruist, gives only to a starving neighbor when not starving itself (derived from old v2_1; decision rule from network.*)"
 observations: [food, other, self_starving, other_starving]
 movement:
   actions: [approach_food, approach_other, avoid_food, avoid_other]

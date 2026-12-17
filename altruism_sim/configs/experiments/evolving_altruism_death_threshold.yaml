@@ -1,4 +1,7 @@
-# evolving_altruism（旧 v4_4）: 旧 exp_v4_4.json と同じ条件（死亡ラインのスイープ）
+# evolving_altruism: 旧 exp_v4_4.json と同じ環境条件（餌 0.005/3、ステップ数、死亡ラインのスイープ）。
+# 行動決定は network の既定（3 値重み + ステップ関数）なので、旧結果とは一致しない。
+# 旧と同じ方式で回すには --set network.activation=parity --set 'network.weight_values=[0, 1]'
+# （卒論本番は configs/experiments/thesis/ を使う。こちらは餌の設定が base.yaml と違うので注意）
 experiment_name: evolving_altruism_death_threshold
 model: evolving_altruism
 simulation:

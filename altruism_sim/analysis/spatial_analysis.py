@@ -5,7 +5,8 @@
   eat_rate             餌を食べた個体の割合。平衡ではほぼ 供給量/個体数 なので、個体数の多い集団ほど低くなる
                        （採餌の上手さの比較には food_eaten_share を使う）
   neighbor_rate        周囲 3x3 に他個体が居た個体の割合（群れの度合い）
-  pop_vmr              【偏りの主な指標】9 近傍個体数の 分散÷平均。ランダム配置で約 1、> 1 なら固まっている
+  pop_vmr              【偏りの主な指標】9 近傍個体数の 分散÷平均。ランダム配置で 1 - 9/マス数（約 1）、大きいほど固まっている
+  pop_vmr_rel          pop_vmr をランダム配置の基準で割った値（基準 = 1）。盤面をまたいで比べるとき、図にはこちらを使う
   pop_cv               補助（個体数が多いほど小さくなるので、個体数の違う集団の比較には向かない）
   corr_pop_food_pre    移動後の人口密度と、同じステップの食べる前の餌密度のマス単位の相関
   food_exposure_ratio_pre  個体の居る場所の（食べる前の）餌密度 / 盤面平均（> 1 なら餌の多い所に来ている）
@@ -39,7 +40,7 @@ METRICS = [
     ("food_eaten_share_mean", "share of food eaten"),
     ("eat_rate_mean", "eat rate (~supply/pop)"),
     ("neighbor_rate_mean", "neighbor rate"),
-    ("pop_vmr_mean", "clustering: var/mean (random~1)"),
+    ("pop_vmr_rel_mean", "clustering: VMR / random (=1)"),
     ("pop_cv_mean", "pop CV (aux.)"),
     ("corr_pop_food_pre_mean", "corr(pop, food before eating)"),
     ("food_exposure_ratio_pre_mean", "food exposure (before eating)"),
@@ -116,7 +117,7 @@ def example(results, board: int, dt: float, out: Path) -> None:
 
     # 時間推移
     labels = action_labels(next(iter(results.values())).config)
-    spatial_cols = ("pop_vmr", "pop_cv", "corr_pop_food_pre", "food_exposure_ratio_pre")
+    spatial_cols = ("pop_vmr_rel", "pop_cv", "corr_pop_food_pre", "food_exposure_ratio_pre")
     panels = ["population", "food_eaten", "eat_rate", "neighbor_rate", "births", *spatial_cols] + [f"rate_{a}" for a in labels]
     ncol = 3
     nrow = int(np.ceil(len(panels) / ncol))

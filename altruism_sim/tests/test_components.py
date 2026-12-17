@@ -376,6 +376,19 @@ def test_pop_vmr_is_about_one_for_random_placement():
     assert np.mean(vals) == pytest.approx(1 - 9 / size**2, abs=0.03)
 
 
+def test_pop_vmr_rel_is_about_one_on_both_boards():
+    from altsim.metrics import neighborhood_sum
+    from altsim.spatial import frame_stats
+    rng = np.random.default_rng(1)
+    for size, n in ((10, 20), (20, 80)):
+        vals = []
+        for _ in range(400):
+            counts = np.zeros((size, size), int)
+            np.add.at(counts, (rng.integers(0, size, n), rng.integers(0, size, n)), 1)
+            vals.append(frame_stats(neighborhood_sum(counts), np.ones((size, size)))["pop_vmr_rel"])
+        assert np.mean(vals) == pytest.approx(1.0, abs=0.04), size
+
+
 def test_spawn_food_reports_added_and_overwritten():
     w = make_world("no_altruism", **{"food.initial_prob": 0.0})
     w.food = empty_food(); w.food[0, 0] = 2

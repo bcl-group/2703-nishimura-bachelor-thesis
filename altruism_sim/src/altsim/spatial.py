@@ -7,6 +7,8 @@
 
   pop_vmr   【偏りの主な指標】 var(S) / mean(S)。個体を一様ランダムに置くと約 1（正確には 1 - 9/マス数:
             10x10 で 0.91、20x20 で 0.98）。1 より大きいほど固まっている。個体数が変わっても基準が変わらない
+  pop_vmr_rel  pop_vmr / (1 - 9/マス数)。ランダム配置の基準で割った値で、盤面の大きさによらず約 1 が基準になる。
+            10x10 と 20x20 を比べるときはこちらを使う
   pop_cv    補助。sd(S) / mean(S)。ランダム配置でも個体数が多いほど小さくなるので、個体数の違う集団の比較には向かない
   pop_mean  人口密度（S/9）の盤面平均
 
@@ -31,6 +33,11 @@ from .results import Maps, Results, load_maps
 NEIGHBORHOOD = 9
 
 
+def random_vmr(n_cells: int) -> float:
+    """個体を一様ランダムに置いたときの pop_vmr の期待値（9 近傍の個体数は二項分布 Bin(N, 9/マス数)）。"""
+    return 1.0 - NEIGHBORHOOD / n_cells
+
+
 def _food_relation(p: np.ndarray, f: np.ndarray, suffix: str) -> dict:
     """人口マップ p と餌マップ f（平らにしたもの）の相関と exposure ratio。"""
     nan = math.nan
@@ -51,6 +58,7 @@ def frame_stats(pop_sum: np.ndarray, food_sum: np.ndarray, food_pre_sum: np.ndar
     out = {
         "pop_mean": sm / NEIGHBORHOOD,
         "pop_vmr": sv / sm if sm > 0 else nan,
+        "pop_vmr_rel": sv / sm / random_vmr(s.size) if sm > 0 else nan,
         "pop_cv": math.sqrt(sv) / sm if sm > 0 else nan,
         "food_mean": fm / NEIGHBORHOOD,
         "food_cv": math.sqrt(fv) / fm if fm > 0 else nan,
@@ -71,7 +79,7 @@ def map_stats(maps: Maps) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-STAT_COLS = ["pop_vmr", "pop_cv", "corr_pop_food_pre", "food_exposure_ratio_pre",
+STAT_COLS = ["pop_vmr", "pop_vmr_rel", "pop_cv", "corr_pop_food_pre", "food_exposure_ratio_pre",
              "corr_pop_food", "food_exposure_ratio", "food_cv"]
 
 

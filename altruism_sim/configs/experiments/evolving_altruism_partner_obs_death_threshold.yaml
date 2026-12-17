@@ -1,4 +1,5 @@
-# evolving_altruism_partner_obs: 旧 exp_v4_3.json と同じ条件（死亡ラインのスイープ）。観測は旧 v4_3 と異なる
+# evolving_altruism_partner_obs: 旧 exp_v4_3.json と同じ環境条件（餌 0.005/3・死亡ラインのスイープ）。観測は旧 v4_3 と異なる。
+# 行動決定は network の既定（step）なので旧結果とは一致しない。卒論本番は configs/experiments/thesis/ を使う
 experiment_name: evolving_altruism_partner_obs_death_threshold
 model: evolving_altruism_partner_obs
 simulation:

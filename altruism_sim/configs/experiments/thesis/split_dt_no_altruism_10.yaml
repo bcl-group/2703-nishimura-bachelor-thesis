@@ -1,0 +1,22 @@
+# 卒論解析 1 の確認: reproduction.energy_mode: split（分裂時に親のエネルギーを親子で半分ずつ。捨てるエネルギーが無い）
+# 目的: reset で見えた「利他集団は世代交代が少なく、分裂で捨てるエネルギーが少ないので人口が多い」という説明を確かめる。
+#   split では clone_energy_lost = 0 なので、収支は 個体数 × loss ≈ 食べた餌 + 死亡で消えた負のエネルギー になる。
+#   この説明が正しければ、no_altruism と all_altruists の人口の差は split で小さくなる（消える）はず。
+#   差が残るなら、別の仕組み（採餌・空間の偏りなど）が効いている。
+# 比べるのは split の中での no vs all。reset と split の値そのものは比べない
+#   （split では子が約 50 のエネルギーから始まるので、寿命や世代時間そのものが変わる）。
+# 死亡閾値は暫定値。reset の結果（dt_*）で no と all の差が大きかった値と、差の無い対照の値に絞ってから実行する。
+experiment_name: thesis_split_dt_no_altruism_10
+model: no_altruism
+simulation:
+  total_steps: 1000000
+  eval_start_step: 500001
+  num_runs: 30
+  workers: 15
+  record_every: 1000
+  record_runs: all
+  record_maps: true
+world: {field_size: 10, initial_agents: 20}
+reproduction: {energy_mode: split}
+sweep:
+  energy.death_threshold: [-45, -5, -2.5, -1.5, -0.5]

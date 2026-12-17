@@ -1,5 +1,6 @@
-# no_altruism（旧 v1_1）: 譲渡しない集団。all_altruists の対照。入力 4 つ、移動 4 種（回避は対象が居るときだけ）
-description: "no_altruism (old v1_1): no altruists, control of all_altruists"
+# no_altruism（旧 v1_1 を元にしたモデル）: 譲渡しない集団。all_altruists の対照。入力 4 つ、移動 4 種（回避は対象が居るときだけ）
+# 行動決定は base.yaml の network（既定: 3 値重み + ステップ関数、2026-12-17 から）。旧コードと同じ方式にするには network: {activation: parity, weight_values: [0, 1]}
+description: "no_altruism: no altruists, control of all_altruists (derived from old v1_1; decision rule from network.*)"
 observations: [food, other, self_starving, other_starving]
 movement:
   actions: [approach_food, approach_other, avoid_food, avoid_other]

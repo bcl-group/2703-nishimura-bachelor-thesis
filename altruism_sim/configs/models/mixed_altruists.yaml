@@ -1,5 +1,6 @@
-# mixed_altruists（旧 mix）: 利他個体と非利他個体を半数ずつ混ぜる。形質は親から子へ遺伝（突然変異しない）
-description: "mixed_altruists (old mix): altruists and non-altruists (inherited trait)"
+# mixed_altruists（旧 mix を元にしたモデル）: 利他個体と非利他個体を混ぜる（既定は 20 体中 10 体、initial_altruists で変える）。形質は親から子へ遺伝（突然変異しない）
+# 行動決定は base.yaml の network（既定: 3 値重み + ステップ関数、2026-12-17 から）。旧コードと同じ方式にするには network: {activation: parity, weight_values: [0, 1]}
+description: "mixed_altruists: altruists and non-altruists, trait inherited without mutation (derived from old mix; decision rule from network.*)"
 observations: [food, other, self_starving, other_starving]
 movement:
   actions: [approach_food, approach_other, avoid_food, avoid_other]

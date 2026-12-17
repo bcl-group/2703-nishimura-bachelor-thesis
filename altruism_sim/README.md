@@ -19,7 +19,7 @@ pytest -m slow         # 旧 project/ との統計的な比較（約 2 分）
 ## 実行
 
 ```bash
-# 旧 exp_v4_4.json と同じ条件
+# 旧 exp_v4_4.json と同じ環境条件（行動決定は step 方式なので旧結果とは一致しない）
 python scripts/run.py configs/experiments/evolving_altruism_death_threshold.yaml
 
 # 一部だけ変えて試す（ファイルを増やさない）
@@ -122,6 +122,7 @@ pip install -e ".[analysis]" && python analysis/neutral_comparison.py    # 中�
    （`dt_budget_board*.png`）。`eat_rate`（1 個体あたり）は平衡でほぼ 供給量/個体数 になるので、採餌の上手さの比較には使わない。
    次に、群れの度合い `neighbor_rate`、
    密度マップから計算する人口の偏り（主な指標は `pop_vmr` = 9 近傍個体数の 分散÷平均、ランダム配置で約 1。
+   10×10 と 20×20 を比べるときはランダム配置の基準 1 − 9/マス数 で割った `pop_vmr_rel` を使う。
    `pop_cv` は個体数が多いほど小さくなるので補助）、人口密度と餌密度の相関（`corr_pop_food_pre`）、
    個体の居る場所の餌の多さ（`food_exposure_ratio_pre`）を比べる。`_pre` は同じステップの「食べる前」の餌
    （`food_pre_sum`）で、`_pre` の無いものはステップ終了時（食べた後）の餌（`food_sum`）。計算は `altsim.spatial` で行う。
@@ -134,7 +135,11 @@ pip install -e ".[analysis]" && python analysis/neutral_comparison.py    # 中�
 中立条件では、`ever_gave`（観測 `other_ever_gave` の元）は量を問わず「相手が居て譲渡の行為をした」で立つ。
 そのため partner_obs でも、観測できる情報は譲渡ありの条件と同じになる。
 
-## モデル一覧（旧バージョンとの対応）
+## モデル一覧（元にした旧バージョン）
+
+各モデルは旧バージョンの仕組み（観測・移動・利他）を元にしているが、行動決定は `network` の既定（3 値重み + ステップ関数）なので、
+旧バージョンと同じ動作ではない。旧と同じ動作にするには `network: {activation: parity, weight_values: [0, 1]}` にする。
+偶奇方式の最後のコミットにはタグ `parity-final` を付けてある。
 
 モデル名は「利他行動がどう決まるか」を表す。`no_` / `all_` / `mixed_` は個体の固定形質（`altruism.source: trait`）、
 `evolving_altruism*` は重み行列の出力ビットとして進化する（`source: gene`）。
@@ -149,7 +154,7 @@ pip install -e ".[analysis]" && python analysis/neutral_comparison.py    # 中�
 | `evolving_altruism_partner_obs` | （v4_3 を変更） | `evolving_altruism` + 観測 `other_ever_gave`（相手が生まれてから一度でも実際に譲渡したか）。旧 v4_3 の観測は `other_level`（相手の前回の譲渡ビット）だったので `compare_with_old.py` の比較対象外 |
 | `evolving_altruism_predators` | （v4_2 を作り直し） | `evolving_altruism` + 捕食者。入力 `predator` を追加、移動 8 種＝近づく/避ける × 餌・他個体・捕食者・ランダム。回避は v4_4 と同じ規則。旧 v4_2 とは別モデルなので `compare_with_old.py` の比較対象外 |
 
-`scripts/compare_with_old.py` で、旧 `project/` の実装と統計的に一致することを確かめた。
+`scripts/compare_with_old.py`（`network` を偶奇方式に固定して実行する）で、旧 `project/` の実装と統計的に一致することを確かめた。
 評価区間の平均個体数、譲渡した個体の割合、ランダム移動の割合を Welch の t で比べ、全て |t| ≤ 3 だった。
 乱数の引き方が違うので、試行ごとの完全一致はしない。
 

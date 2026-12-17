@@ -1,4 +1,5 @@
-# evolving_altruism_predators: evolving_altruism_death_threshold と同じ条件（餌・ステップ数・死亡ライン）に捕食者を加えたもの
+# evolving_altruism_predators: evolving_altruism_death_threshold と同じ条件（餌 0.005/3・ステップ数・死亡ライン）に捕食者を加えたもの。
+# 行動決定は network の既定（step）。捕食者の発生確率は偶奇方式のときに調整した値
 experiment_name: evolving_altruism_predators_death_threshold
 model: evolving_altruism_predators
 simulation:
