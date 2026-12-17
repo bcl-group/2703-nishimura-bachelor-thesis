@@ -1,0 +1,110 @@
+"""密度マップ（maps/*.npz）の空間統計。「集団で移動して餌との遭遇率を上げているか」を調べる。
+
+記録 1 回（1 枚のマップ）ごとに計算してから、評価区間で平均する（時間平均したマップからは計算しない。
+動き回る群れは時間平均するとならされて偏りが消えるため）。
+
+人口マップ = 記録ステップの終了時の個体の位置（移動・死亡・分裂の後）。9 近傍（トーラス）の個体数の和 S を使う。
+
+  pop_vmr   【偏りの主な指標】 var(S) / mean(S)。個体を一様ランダムに置くと約 1（正確には 1 - 9/マス数:
+            10x10 で 0.91、20x20 で 0.98）。1 より大きいほど固まっている。個体数が変わっても基準が変わらない
+  pop_cv    補助。sd(S) / mean(S)。ランダム配置でも個体数が多いほど小さくなるので、個体数の違う集団の比較には向かない
+  pop_mean  人口密度（S/9）の盤面平均
+
+餌は 2 種類のマップで計算する:
+  _pre の付く指標: 同じステップの「食べる前」の餌（food_pre_sum）。移動後の人口マップと組み合わせると、
+                   「食べに来た場所に餌があったか」を表す。古い結果（food_pre_sum が無い）では NaN
+  _pre の無い指標: ステップ終了時の餌（food_sum、食べた後・新しい餌が湧いた後）。個体が居るマスは食べた分だけ
+                   減っているので、相関は負の方向に偏る（次のステップで個体が見る状態）
+  corr_pop_food[_pre]        マス単位の人口密度と餌密度のピアソン相関
+  food_exposure_ratio[_pre]  個体の居る場所の餌密度（個体数で重み付け）/ 盤面全体の餌密度。> 1 なら餌の多い所に居る
+  food_mean, food_cv         ステップ終了時の餌密度の盤面平均・変動係数
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pandas as pd
+
+from .results import Maps, Results, load_maps
+
+NEIGHBORHOOD = 9
+
+
+def _food_relation(p: np.ndarray, f: np.ndarray, suffix: str) -> dict:
+    """人口マップ p と餌マップ f（平らにしたもの）の相関と exposure ratio。"""
+    nan = math.nan
+    pv, fv, fm = p.var(), f.var(), f.mean()
+    return {
+        f"corr_pop_food{suffix}": float(np.corrcoef(p, f)[0, 1]) if pv > 0 and fv > 0 else nan,
+        f"food_exposure_ratio{suffix}": float((p * f).sum() / p.sum() / fm) if p.sum() > 0 and fm > 0 else nan,
+    }
+
+
+def frame_stats(pop_sum: np.ndarray, food_sum: np.ndarray, food_pre_sum: np.ndarray | None = None) -> dict:
+    """1 回の記録の統計。引数は 9 近傍の和のマップ（同じ形）。"""
+    s = pop_sum.astype(float).ravel()
+    f = food_sum.astype(float).ravel()
+    nan = math.nan
+    sm, sv = s.mean(), s.var()
+    fm, fv = f.mean(), f.var()
+    out = {
+        "pop_mean": sm / NEIGHBORHOOD,
+        "pop_vmr": sv / sm if sm > 0 else nan,
+        "pop_cv": math.sqrt(sv) / sm if sm > 0 else nan,
+        "food_mean": fm / NEIGHBORHOOD,
+        "food_cv": math.sqrt(fv) / fm if fm > 0 else nan,
+    }
+    out.update(_food_relation(s, f, ""))
+    if food_pre_sum is not None:
+        out.update(_food_relation(s, food_pre_sum.astype(float).ravel(), "_pre"))
+    else:
+        out.update({"corr_pop_food_pre": nan, "food_exposure_ratio_pre": nan})
+    return out
+
+
+def map_stats(maps: Maps) -> pd.DataFrame:
+    """記録ごとの空間統計（1 行 = 1 記録）。"""
+    pre = maps.food_pre_sum if maps.food_pre_sum is not None else [None] * len(maps.steps)
+    rows = [{"step": int(t), **frame_stats(ps, fs, fp)}
+            for t, ps, fs, fp in zip(maps.steps, maps.pop_sum, maps.food_sum, pre)]
+    return pd.DataFrame(rows)
+
+
+STAT_COLS = ["pop_vmr", "pop_cv", "corr_pop_food_pre", "food_exposure_ratio_pre",
+             "corr_pop_food", "food_exposure_ratio", "food_cv"]
+
+
+def run_level_spatial(r: Results, *, eval_start: int | None = None) -> pd.DataFrame:
+    """runs.csv の各試行に、評価区間（既定は eval_start_step 以降）の空間統計の平均を付けた表。
+
+    マップが無い試行（record_maps: false）や全滅した試行は NaN になる。
+    """
+    start = int(eval_start if eval_start is not None else r.config["simulation"]["eval_start_step"])
+    out = []
+    for _, row in r.runs.iterrows():
+        vals = {f"{c}_mean": math.nan for c in STAT_COLS}
+        try:
+            m = load_maps(r, int(row["condition_id"]), int(row["run_id"]))
+        except FileNotFoundError:
+            m = None
+        if m is not None and not bool(row["is_extinct"]):
+            st = map_stats(m)
+            st = st[st["step"] >= start]
+            for c in STAT_COLS:
+                vals[f"{c}_mean"] = st[c].mean()
+        out.append(vals)
+    return pd.concat([r.runs.reset_index(drop=True), pd.DataFrame(out)], axis=1)
+
+
+def spatial_timeseries(r: Results, condition_id: int) -> pd.DataFrame:
+    """1 条件の全試行について、記録ごとの空間統計（列 run_id を付けて縦に並べる）。"""
+    frames = []
+    for run_id in sorted(r.runs.loc[r.runs["condition_id"] == condition_id, "run_id"]):
+        try:
+            st = map_stats(load_maps(r, condition_id, int(run_id)))
+        except FileNotFoundError:
+            continue
+        st.insert(0, "run_id", int(run_id))
+        frames.append(st)
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()

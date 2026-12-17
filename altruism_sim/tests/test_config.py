@@ -12,7 +12,7 @@ EXPECTED_SHAPES = {
 
 def test_base_loads():
     cfg = load_config()
-    assert cfg["food"]["durability"] == 3
+    assert cfg["network"]["activation"] in ("step", "parity")
 
 
 @pytest.mark.parametrize("model", MODELS)

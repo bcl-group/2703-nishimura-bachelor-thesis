@@ -13,7 +13,7 @@ def test_matches_old_statistically(model):
 
     from altsim.config import load_config
     cfg = load_config({"model": model}, ["simulation.total_steps=20000", "simulation.eval_start_step=10001",
-                                          "energy.death_threshold=-20"])
+                                          "energy.death_threshold=-20", *compare.OLD_NETWORK])
     jobs = [(w, model, cfg, 2000 + s) for s in range(16) for w in ("old", "new")]
     with ProcessPoolExecutor() as ex:
         res = list(ex.map(compare._job, jobs))

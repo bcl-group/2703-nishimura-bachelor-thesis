@@ -27,6 +27,9 @@ OLD_CLASSES = {
     "mixed_altruists": "field_mix.FieldMix",
     "evolving_altruism": "field_v4_4.FieldV4_4",
 }
+# 旧コードは「0/1 の重み × 観測 mod 2」なので、比較では新しい既定（3 値重み + ステップ関数）を上書きする
+OLD_NETWORK = ["network.activation=parity", "network.weight_values=[0, 1]"]
+
 # evolving_altruism_predators は旧 v4_2 を作り直した別モデル、evolving_altruism_partner_obs は
 # 観測を「相手の譲渡経験」に変えたので旧 v4_3 とは別モデル。どちらも比較対象に含めない
 
@@ -127,7 +130,7 @@ def main(argv=None):
             cfg = load_config(Path(__file__).resolve().parents[1] / exp, [
                 f"simulation.total_steps={args.steps}",
                 f"simulation.eval_start_step={args.steps // 2 + 1}",
-                f"energy.death_threshold={dt}", "sweep={}",
+                f"energy.death_threshold={dt}", "sweep={}", *OLD_NETWORK,
             ])
             for s in range(args.seeds):
                 jobs.append(("old", model, cfg, 1000 + s))

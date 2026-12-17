@@ -191,6 +191,14 @@ def _check_semantics(cfg, observations, movement, altruism) -> None:
     if cfg["reproduction"]["energy_mode"] not in ("reset", "split"):
         raise ConfigError("reproduction.energy_mode must be 'reset' or 'split'")
 
+    net = cfg["network"]
+    if net["activation"] not in ("step", "parity"):
+        raise ConfigError("network.activation must be 'step' or 'parity'")
+    wv = net["weight_values"]
+    if (len(wv) < 2 or len(set(wv)) != len(wv)
+            or any(isinstance(v, bool) or not isinstance(v, int) for v in wv)):
+        raise ConfigError("network.weight_values must be a list of at least 2 distinct integers")
+
     for name in cfg["observations"]:
         if name not in observations.OBSERVATIONS:
             raise ConfigError(f"unknown observation '{name}'. available: {sorted(observations.OBSERVATIONS)}")

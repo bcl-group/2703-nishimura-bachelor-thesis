@@ -1,0 +1,15 @@
+# パイロット: 遺伝子（譲渡の意思率・重みの頻度）が安定するステップ数を調べる（盤面 10x10）
+# timeseries.csv の intent_rate と w_give_* を見て、本実験の total_steps / eval_start_step を決める
+experiment_name: thesis_pilot_steps_10
+model: evolving_altruism
+simulation:
+  total_steps: 2000000
+  eval_start_step: 1000001
+  num_runs: 5
+  workers: 15
+  record_every: 1000
+  record_runs: all
+  record_maps: false
+world: {field_size: 10, initial_agents: 20}
+sweep:
+  transfer.amount: [1.0, 0.0]

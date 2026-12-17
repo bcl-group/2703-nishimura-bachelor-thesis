@@ -6,7 +6,8 @@
 処理順序（全個体が「ステップ開始時のスナップショット」を見て同時に行動する）:
   1. スナップショットを取る（位置・エネルギー・餌・捕食者・利他レベル）
   2. 各個体が周囲を観測する（近傍の相手・餌・方向のランダム選択もここ）
-  3. 重み × 観測 mod 2 で出力ビットを決める（全個体まとめて行列計算）
+  3. 重み × 観測 から出力ビットを決める（全個体まとめて行列計算）
+     step: Σ w·x > 0 なら 1 / parity: Σ w·x mod 2（network.activation）
   4. 移動先と譲渡を決める
   5. 全個体が同時に移動する
   6. （捕食者あり）移動後の位置で捕食者が攻撃する
@@ -35,7 +36,9 @@ class StepInfo:
     n_acting: int
     groups: np.ndarray          # ステップ開始時の level（trait のときの集団分け用）
     has_neighbor: np.ndarray    # bool
-    gave: np.ndarray            # bool, 譲渡した
+    intent: np.ndarray          # bool, 周囲に相手が居て、譲渡の意思（trait=1 / 譲渡ビット=1）があった
+    acted: np.ndarray           # bool, 譲渡の行為をした（意思あり かつ condition 成立。量は問わない）
+    gave: np.ndarray            # bool, 実際にエネルギーを渡した（量 > 0）
     labels: list[str]           # 実際に行った移動のラベル
     energy_before: np.ndarray
     given: np.ndarray
@@ -48,6 +51,7 @@ class StepInfo:
     death_ages: np.ndarray
     death_groups: np.ndarray
     food_consumed: int
+    food_before: np.ndarray     # ステップ開始時（食べる前・新しい餌が湧く前）の餌 [S, S]
     attacks: int
 
 
@@ -81,6 +85,9 @@ class World:
         self.weight_shape = (self.n_outputs, len(self.obs_fns))
         # 出力ビット（上位から）-> 行動番号
         self.bit_values = np.array([2 ** (self.n_move_bits - 1 - k) for k in range(self.n_move_bits)])
+        net = cfg["network"]
+        self.weight_values = np.array(sorted(int(v) for v in net["weight_values"]), dtype=np.int64)
+        self.activation = net["activation"]
 
         e = cfg["energy"]
         self.loss = float(e["loss_per_step"])
@@ -122,7 +129,7 @@ class World:
                             dtype=np.int64).reshape(-1, 2)
         self.energy = np.zeros(n, dtype=float)
         self.age = np.zeros(n, dtype=np.int64)
-        self.weights = self.rng.np.integers(0, 2, size=(n, *self.weight_shape), dtype=np.int64)
+        self.weights = self.rng.np.choice(self.weight_values, size=(n, *self.weight_shape)).astype(np.int64)
         self.level = np.zeros(n, dtype=np.int64)
         self.ever_gave = np.zeros(n, dtype=bool)
         if self.source == "trait":
@@ -241,8 +248,12 @@ class World:
             for k, fn in enumerate(self.obs_fns):
                 obs[i, k] = fn(ctx)
 
-        # 3. 出力ビット = 重み × 観測 mod 2
-        outputs = np.einsum("noi,ni->no", self.weights, obs) % 2 if n else np.zeros((0, self.n_outputs), int)
+        # 3. 出力ビット
+        if n:
+            sums = np.einsum("noi,ni->no", self.weights, obs)
+            outputs = (sums > 0).astype(np.int64) if self.activation == "step" else sums % 2
+        else:
+            outputs = np.zeros((0, self.n_outputs), np.int64)
         action_ids = (outputs[:, : self.n_move_bits] @ self.bit_values).tolist() if n else []
         gene_bits = outputs[:, -1].tolist() if (n and self.source == "gene") else [0] * n
 
@@ -252,11 +263,16 @@ class World:
         given = np.zeros(n)
         received = np.zeros(n)
         gave = np.zeros(n, dtype=bool)
+        intent = np.zeros(n, dtype=bool)
+        acted = np.zeros(n, dtype=bool)
         for i, ctx in enumerate(ctxs):
             d, label = self.move_fns[action_ids[i]](ctx, self.rng, self.move_params)
             dest.append(d)
             labels.append(label)
-            if alt.wants_to_give(self.source, lv0[i], gene_bits[i]) and self.condition(ctx):
+            wants = alt.wants_to_give(self.source, lv0[i], gene_bits[i])
+            intent[i] = wants and ctx.neighbor is not None
+            if wants and self.condition(ctx):
+                acted[i] = True
                 amount = alt.transfer_amount(self.transfer_amount, self.transfer_cap,
                                              e0[i], self.loss, self.death_threshold)
                 if amount > 0:
@@ -304,7 +320,8 @@ class World:
         else:
             new_level = level0
         # 譲渡経験（一度 True になったら死ぬまで True。次ステップの other_ever_gave 観測に使う）
-        new_ever_gave = self.ever_gave | gave
+        # 量は問わず「譲渡の行為をした」で立てる（transfer.amount=0 の中立条件でも情報は同じにするため）
+        new_ever_gave = self.ever_gave | acted
 
         # 9. 死亡と分裂
         died = energy_after <= self.death_threshold
@@ -344,21 +361,35 @@ class World:
 
         return StepInfo(
             n_acting=n, groups=level0, has_neighbor=np.array([c.neighbor is not None for c in ctxs], bool),
-            gave=gave, labels=labels, energy_before=energy0, given=given, received=received,
+            intent=intent, acted=acted, gave=gave, labels=labels, energy_before=energy0, given=given, received=received,
             food_gain=food_gain, damage=damage, energy_after=energy_after, died=died, cloned=cloned,
             death_ages=death_ages, death_groups=death_groups,
-            food_consumed=int(consumed.sum()), attacks=attacks,
+            food_consumed=int(consumed.sum()), attacks=attacks, food_before=food0,
         )
 
     def _mutate(self, weights: np.ndarray) -> np.ndarray:
+        """各重みを確率 mutation_rate で「今の値以外の値」に一様に変える（2 値なら反転）。"""
         if len(weights) == 0:
             return weights.copy()
         flip = self.rng.np.random(weights.shape) < self.mutation_rate
-        return np.where(flip, 1 - weights, weights)
+        k = len(self.weight_values)
+        idx = np.searchsorted(self.weight_values, weights)
+        shift = self.rng.np.integers(1, k, size=weights.shape)   # 1..k-1 ずらす = 自分以外
+        mutated = self.weight_values[(idx + shift) % k]
+        return np.where(flip, mutated, weights)
+
+    def genotype_codes(self) -> np.ndarray:
+        """各個体の重み行列を 1 つの整数にする（weight_values の番号を k 進数で並べたもの、先頭が上位桁）。"""
+        k = len(self.weight_values)
+        idx = np.searchsorted(self.weight_values, self.weights.reshape(len(self.weights), -1))
+        places = k ** np.arange(idx.shape[1] - 1, -1, -1, dtype=np.int64)
+        return idx @ places if len(idx) else np.zeros(0, np.int64)
 
     def genotype_counts(self) -> dict[str, int]:
+        """遺伝子型（重みを行順に並べた文字列）-> 個体数。負の重みがあるときは -1/0/1 を '-'/'0'/'+' で書く。"""
+        sym = {-1: "-", 0: "0", 1: "+"} if self.weight_values.min() < 0 else {}
         counts: dict[str, int] = {}
         for w in self.weights.reshape(len(self.weights), -1):
-            key = "".join(map(str, w.tolist()))
+            key = "".join(sym.get(v, str(v)) for v in w.tolist())
             counts[key] = counts.get(key, 0) + 1
         return counts

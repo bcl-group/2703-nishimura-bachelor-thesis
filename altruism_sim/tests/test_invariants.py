@@ -43,7 +43,9 @@ def test_invariants(model):
         assert ((w.pos >= 0) & (w.pos < w.size)).all()
         survivors = w.pos[: n - info.died.sum()]
         assert (torus_dist(pos0[~info.died], survivors, w.size) <= 1).all()   # 1 マスしか動かない
-        assert np.isin(w.weights, (0, 1)).all()
+        assert np.isin(w.weights, w.weight_values).all()
+        assert (info.intent <= info.has_neighbor).all()
+        assert (info.gave <= info.acted).all()
         assert np.isin(w.level, (0, 1)).all()
 
         # 死亡・分裂の判定

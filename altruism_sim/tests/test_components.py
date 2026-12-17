@@ -200,12 +200,87 @@ def test_clone_reset_and_split(quiet):
         assert w.age.tolist() == [1, 0]
 
 
-def test_mutation_rate_one_flips_all(quiet):
-    w = make_world("no_altruism", **quiet, **{"reproduction.mutation_rate": 1.0})
+def test_mutation_rate_one_flips_all_binary(quiet):
+    w = make_world("no_altruism", **quiet, **{"reproduction.mutation_rate": 1.0,
+                                              "network.weight_values": "[0, 1]", "network.activation": "parity"})
     parent = np.array([[1, 0, 1, 0], [0, 1, 1, 0]])
     w.set_state(positions=[(2, 2)], energies=[100.2], weights=[parent])
     w.step()
     assert (w.weights[1] == 1 - parent).all()
+
+
+def test_ternary_mutation_always_changes_value_and_stays_in_range(quiet):
+    w = make_world("evolving_altruism", **quiet, **{"reproduction.mutation_rate": 1.0})
+    parents = np.random.default_rng(0).choice([-1, 0, 1], size=(500, *w.weight_shape))
+    children = w._mutate(parents)
+    assert (children != parents).all()
+    assert np.isin(children, (-1, 0, 1)).all()
+    # 今の値以外の 2 値がどちらも選ばれる
+    for v in (-1, 0, 1):
+        got = set(children[parents == v].tolist())
+        assert got == {-1, 0, 1} - {v}
+
+
+def test_initial_weights_are_ternary():
+    w = make_world("evolving_altruism", populate=True, **{"world.initial_agents": 200})
+    assert set(np.unique(w.weights).tolist()) == {-1, 0, 1}
+
+
+def test_step_activation(quiet):
+    # 譲渡の行: food -1, other +1 -> 餌も相手もあるとき Σ=0 で譲渡しない、相手だけなら Σ=1 で譲渡する
+    w = make_world("evolving_altruism", **quiet)
+    weights = np.zeros((4, *w.weight_shape), dtype=int)
+    weights[:, -1, 0] = -1
+    weights[:, -1, 1] = 1
+    food = empty_food()
+    food[1, 1] = 3
+    w.set_state(positions=[(1, 1), (1, 2), (6, 6), (6, 7)], weights=weights, food=food)
+    info = w.step()
+    assert info.intent.tolist() == [False, False, True, True]
+    assert info.gave.tolist() == [False, False, True, True]
+
+
+def test_parity_activation(quiet):
+    w = make_world("evolving_altruism", **quiet, **{"network.weight_values": "[0, 1]", "network.activation": "parity"})
+    weights = np.zeros((2, *w.weight_shape), dtype=int)
+    weights[:, -1, 0] = 1
+    weights[:, -1, 1] = 1
+    food = empty_food()
+    food[1, 1] = 3
+    w.set_state(positions=[(1, 1), (1, 2)], weights=weights, food=food)
+    # food=1, other=1 -> 1+1 mod 2 = 0
+    assert not w.step().intent.any()
+
+
+def test_intent_requires_neighbor_but_not_condition(quiet):
+    # mixed_altruists の condition は starving_pair。相手が飢餓でなくても意思は数える
+    w = make_world("mixed_altruists", **quiet)
+    w.set_state(positions=[(3, 3), (3, 3), (8, 8)], energies=[0.0, 0.0, 0.0], levels=[1, 0, 1])
+    info = w.step()
+    assert info.intent.tolist() == [True, False, False]
+    assert not info.gave.any()
+
+
+def test_neutral_transfer_moves_no_energy_but_sets_ever_gave(quiet):
+    w = make_world("evolving_altruism_partner_obs", **quiet, **{"transfer.amount": 0.0})
+    weights = np.zeros((2, *w.weight_shape), dtype=int)
+    weights[:, -1, 1] = 1     # 譲渡ビット = other
+    w.set_state(positions=[(1, 1), (1, 2)], weights=weights)
+    info = w.step()
+    assert info.intent.all() and info.acted.all()
+    assert not info.gave.any()
+    assert info.given.sum() == info.received.sum() == 0
+    assert np.allclose(info.energy_after, -0.1)
+    assert w.ever_gave.tolist() == [True, True]
+
+
+def test_genotype_codes_roundtrip():
+    from altsim.results import decode_genotype
+    w = make_world("evolving_altruism", populate=True)
+    codes = w.genotype_codes()
+    n = w.weights[0].size
+    for c, wt in zip(codes, w.weights):
+        assert (decode_genotype(c, n) == wt.ravel()).all()
 
 
 def test_trait_is_inherited(quiet):
@@ -240,7 +315,7 @@ def test_spawn_resets_durability():
     food = empty_food(); food[0, 0] = 1
     w.set_state(positions=[], food=food)
     w.step()
-    assert (w.food == 3).all()
+    assert (w.food == w.cfg["food"]["durability"]).all()
 
 
 def test_avoid_predator_guard(quiet):
@@ -256,3 +331,46 @@ def test_avoid_predator_guard(quiet):
     assert info.labels == ["avoid_predator"]
     x, y = w.pos[0]
     assert (int(x), int(y)) != (4, 4)
+
+
+def test_neighborhood_sum_wraps_on_torus():
+    from altsim.metrics import neighborhood_sum
+    g = np.zeros((5, 5), dtype=int)
+    g[0, 0] = 1
+    g[4, 2] = 2
+    s = neighborhood_sum(g)
+    # (0,0) の 1 は (4,4),(4,0),(4,1),(0,4),(0,0),(0,1),(1,4),(1,0),(1,1) に入る
+    expected = np.zeros((5, 5), dtype=int)
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            expected[(0 + dx) % 5, (0 + dy) % 5] += 1
+            expected[(4 + dx) % 5, (2 + dy) % 5] += 2
+    assert (s == expected).all()
+    assert s[4, 4] == 1 and s[0, 2] == 2 and s[0, 1] == 3
+
+
+def test_spatial_frame_stats():
+    from altsim.spatial import frame_stats
+    pop = np.zeros((4, 4)); food = np.ones((4, 4)); food_pre = np.ones((4, 4))
+    pop[0, 0] = 2; food[0, 0] = 3; food_pre[1, 1] = 5
+    st = frame_stats(pop, food, food_pre)
+    assert st["corr_pop_food"] == pytest.approx(1.0)
+    # 個体の居る場所の餌 3 / 盤面平均 (15+3)/16
+    assert st["food_exposure_ratio"] == pytest.approx(3 / (18 / 16))
+    assert st["food_exposure_ratio_pre"] == pytest.approx(1 / (20 / 16))
+    assert st["pop_vmr"] == pytest.approx(np.var(pop) / np.mean(pop))
+    uniform = frame_stats(np.ones((4, 4)), food)
+    assert uniform["pop_cv"] == 0 and np.isnan(uniform["corr_pop_food"]) and np.isnan(uniform["corr_pop_food_pre"])
+
+
+def test_pop_vmr_is_about_one_for_random_placement():
+    from altsim.metrics import neighborhood_sum
+    from altsim.spatial import frame_stats
+    rng = np.random.default_rng(0)
+    size, n = 20, 80
+    vals = []
+    for _ in range(300):
+        counts = np.zeros((size, size), int)
+        np.add.at(counts, (rng.integers(0, size, n), rng.integers(0, size, n)), 1)
+        vals.append(frame_stats(neighborhood_sum(counts), np.ones((size, size)))["pop_vmr"])
+    assert np.mean(vals) == pytest.approx(1 - 9 / size**2, abs=0.03)

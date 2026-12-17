@@ -11,13 +11,16 @@ model: null              # configs/models/<model>.yaml を読み込む（実験�
 description: ""
 
 simulation:
-  total_steps: 200000
-  eval_start_step: 100001  # このステップ以降（この値を含む）を評価区間として集計
-  num_runs: 10             # 条件ごとの試行回数
-  workers: 4               # 並列プロセス数
-  record_every: 5000       # 時系列を記録する間隔（0 で記録しない）
+  total_steps: 500000
+  eval_start_step: 400001  # このステップ以降（この値を含む）を評価区間として集計
+  num_runs: 30             # 条件ごとの試行回数
+  workers: 15               # 並列プロセス数
+  record_every: 1000       # 時系列を記録する間隔（0 で記録しない）
   record_runs: all         # 時系列を記録する試行: all / first
-  record_genotypes: false  # 遺伝子型の頻度を時系列に記録するか
+  record_genotypes: false  # 遺伝子型の頻度を genotypes.csv に記録するか（大きくなるので通常は false）
+  # true: 記録ステップごとに 9 近傍（トーラス）の人口・餌の密度マップと遺伝子型の頻度を
+  #       maps/c<条件>_r<試行>.npz に保存する（altsim.results.load_maps で読む）
+  record_maps: false
 
 seed:
   base_seed: 42
@@ -31,8 +34,8 @@ world:
 
 food:
   initial_prob: 0.1        # 初期に各セルへ餌が置かれる確率
-  step_prob: 0.005         # 毎ステップ各セルへ餌が置かれる確率（既存の餌は耐久値がリセットされる）
-  durability: 3            # 1 セルの餌で食べられる回数（正の整数）
+  step_prob: 0.003         # 毎ステップ各セルへ餌が置かれる確率（既存の餌は耐久値がリセットされる）
+  durability: 5            # 1 セルの餌で食べられる回数（正の整数）
   reward: 1.0              # 1 回食べたときのエネルギー
 
 energy:
@@ -46,6 +49,14 @@ reproduction:
   # reset: 親子ともエネルギー 0 から（旧コードの挙動。余剰エネルギーは消える）
   # split: 親のエネルギーを親子で半分ずつ
   energy_mode: reset
+
+# 行動決定（重み行列 × 観測 → 出力ビット）
+network:
+  # 重みが取りうる値。初期値はこの中から一様に選び、突然変異では「今の値以外」から一様に選ぶ
+  weight_values: [-1, 0, 1]
+  # step  : 出力 = 1 if Σ w·x > 0 else 0（ステップ関数）
+  # parity: 出力 = Σ w·x mod 2（旧コードの方式。weight_values: [0, 1] と組み合わせる）
+  activation: step
 
 # 観測（ニューラルネットの入力）。名前は src/altsim/components/observations.py に登録されたもの
 # 並び順がそのまま重み行列の列の順になる

@@ -4,10 +4,20 @@
   population_mean/std         各ステップの個体数の平均・標準偏差
   altruism_rate_mean/std      各ステップの「譲渡した個体数 / 近傍に他個体が居た個体数」の平均
                               （近傍に誰も居ないステップは除外）
+  intent_rate_mean/std        各ステップの「譲渡の意思があった個体数 / 近傍に他個体が居た個体数」の平均
+                              意思 = trait: 形質 1 / gene: 譲渡ビット 1。condition や譲渡量（0 でも）に関係しない
   donors_per_agent_mean       各ステップの「譲渡した個体数 / 行動した個体数」の平均
+  eat_rate_mean               各ステップの「餌を食べた個体数 / 行動した個体数」の平均（餌との遭遇率）
+  neighbor_rate_mean          各ステップの「周囲 3x3 に他個体が居た個体数 / 行動した個体数」の平均（群れの度合い）
   rate_<action>_mean          各ステップの「その行動をした個体の割合」の平均
   death_age_mean/std, deaths  死亡した個体の年齢
   （trait のとき）alt_ / non_ で始まる同じ指標を利他集団・非利他集団に分けて出す
+
+時系列（timeseries.csv、step 1 と record_every ごと）:
+  区間の指標（直前の記録から今回までの集計）: altruism_rate, intent_rate, eat_rate, neighbor_rate, rate_<action>
+  記録時点の値: population, mean_energy, 重みの周辺頻度 w_<出力>_<観測>_<m1|z|p1>
+  （出力は move0, move1, ..., give。値 -1/0/1 をそれぞれ m1/z/p1 と書く）
+record_maps: true のときは記録時点の 9 近傍密度マップと遺伝子型頻度も保持する（runner が npz に保存）。
 
 全滅したときの扱い: is_extinct=True, extinct_step にそのステップを入れ、
 評価区間の指標は NaN にする（0 として扱いたい場合は解析側で final_population=0 を使う）。
@@ -52,12 +62,27 @@ def action_labels(cfg: dict) -> list[str]:
     return labels
 
 
+def neighborhood_sum(grid: np.ndarray) -> np.ndarray:
+    """各マスについて、そのマスを含む 3x3 近傍（トーラス）の値の和。盤面が 3 未満でも重複して数えない。"""
+    size = grid.shape[0]
+    shifts = sorted({d % size for d in (-1, 0, 1)})
+    out = np.zeros_like(grid, dtype=np.int64)
+    for dx in shifts:
+        for dy in shifts:
+            out += np.roll(grid, (dx, dy), axis=(0, 1))
+    return out
+
+
 class Recorder:
     def __init__(self, cfg: dict, *, record_timeseries: bool):
         sim = cfg["simulation"]
         self.eval_start = int(sim["eval_start_step"])
         self.record_every = int(sim["record_every"]) if record_timeseries else 0
         self.record_genotypes = bool(sim["record_genotypes"]) and self.record_every > 0
+        self.record_maps = bool(sim["record_maps"]) and self.record_every > 0
+        self.maps: dict[str, list] = {"steps": [], "pop_sum": [], "food_sum": [], "food_pre_sum": [],
+                                      "geno_record": [], "geno_code": [], "geno_count": []}
+        self._weight_cols: list[tuple[str, tuple, int]] | None = None
         self.labels = action_labels(cfg)
         self.groups = {"": None}
         if cfg["altruism"]["source"] == "trait":
@@ -82,6 +107,8 @@ class Recorder:
             acting = int(m.sum())
             neighbors = int((info.has_neighbor & m).sum())
             donors = int((info.gave & m).sum())
+            intents = int((info.intent & m).sum())
+            eaters = int(((info.food_gain > 0) & m).sum())
             labels = [lab for lab, keep in zip(info.labels, m) if keep]
             pop = world.population if group is None else int((world.level == group).sum())
             dead = info.death_ages if group is None else info.death_ages[info.death_groups == group]
@@ -90,8 +117,11 @@ class Recorder:
                 self.acc[f"{prefix}population"].add(pop)
                 if neighbors > 0:
                     self.acc[f"{prefix}altruism_rate"].add(donors / neighbors)
+                    self.acc[f"{prefix}intent_rate"].add(intents / neighbors)
                 if acting > 0:
                     self.acc[f"{prefix}donors_per_agent"].add(donors / acting)
+                    self.acc[f"{prefix}eat_rate"].add(eaters / acting)
+                    self.acc[f"{prefix}neighbor_rate"].add(neighbors / acting)
                     for lab in self.labels:
                         self.acc[f"{prefix}rate_{lab}"].add(labels.count(lab) / acting)
                 for a in dead.tolist():
@@ -101,11 +131,13 @@ class Recorder:
                 iv = self._interval
                 iv[f"{prefix}neighbors"] += neighbors
                 iv[f"{prefix}donors"] += donors
+                iv[f"{prefix}intents"] += intents
+                iv[f"{prefix}eaters"] += eaters
                 iv[f"{prefix}acting"] += acting
                 for lab in self.labels:
                     iv[f"{prefix}{lab}"] += labels.count(lab)
 
-        if self.record_every and (step % self.record_every == 0 or world.population == 0):
+        if self.record_every and (step == 1 or step % self.record_every == 0 or world.population == 0):
             self._record_sample(step, world, info)
 
         if world.population == 0 and self.extinct_step is None:
@@ -122,19 +154,75 @@ class Recorder:
                 row[f"{prefix}population"] = int((world.level == group).sum())
             nb, ac = iv[f"{prefix}neighbors"], iv[f"{prefix}acting"]
             row[f"{prefix}altruism_rate"] = iv[f"{prefix}donors"] / nb if nb else math.nan
+            row[f"{prefix}intent_rate"] = iv[f"{prefix}intents"] / nb if nb else math.nan
+            row[f"{prefix}eat_rate"] = iv[f"{prefix}eaters"] / ac if ac else math.nan
+            row[f"{prefix}neighbor_rate"] = nb / ac if ac else math.nan
             for lab in self.labels:
                 row[f"{prefix}rate_{lab}"] = iv[f"{prefix}{lab}"] / ac if ac else math.nan
+        row.update(self._weight_freqs(world))
         self.timeseries.append(row)
         if self.record_genotypes:
             for g, c in sorted(world.genotype_counts().items()):
                 self.genotypes.append({"step": step, "genotype": g, "count": c})
+        if self.record_maps:
+            self._record_maps(step, world, info)
         self._interval = defaultdict(float)
+
+    def _weight_freqs(self, world: World) -> dict:
+        """重み行列の各要素について、各値を取る個体の割合（記録時点）。"""
+        if self._weight_cols is None:
+            n_out, n_obs = world.weight_shape
+            outs = [f"move{k}" for k in range(world.n_move_bits)]
+            if world.source == "gene":
+                outs.append("give")
+            obs_names = world.cfg["observations"]
+            sym = {-1: "m1", 0: "z", 1: "p1"}
+            self._weight_cols = [
+                (f"w_{outs[o]}_{obs_names[i]}_{sym.get(v, f'v{v}')}", (o, i), v)
+                for o in range(n_out) for i in range(n_obs) for v in world.weight_values.tolist()
+            ]
+        n = world.population
+        return {name: (float((world.weights[:, o, i] == v).mean()) if n else math.nan)
+                for name, (o, i), v in self._weight_cols}
+
+    def _record_maps(self, step: int, world: World, info: StepInfo) -> None:
+        mp = self.maps
+        size = world.size
+        counts = np.zeros((size, size), dtype=np.int64)
+        if world.population:
+            np.add.at(counts, (world.pos[:, 0], world.pos[:, 1]), 1)
+        mp["steps"].append(step)
+        mp["pop_sum"].append(neighborhood_sum(counts))
+        mp["food_sum"].append(neighborhood_sum(world.food))              # ステップ終了時（食べた後・湧いた後）
+        mp["food_pre_sum"].append(neighborhood_sum(info.food_before))    # 同じステップの開始時（食べる前）
+        if world.population:
+            codes, cnt = np.unique(world.genotype_codes(), return_counts=True)
+            mp["geno_record"].append(np.full(len(codes), len(mp["steps"]) - 1, np.int64))
+            mp["geno_code"].append(codes.astype(np.int64))
+            mp["geno_count"].append(cnt.astype(np.int64))
+
+    def maps_arrays(self) -> dict[str, np.ndarray] | None:
+        """npz に保存する配列。record_maps が false なら None。"""
+        if not self.record_maps:
+            return None
+        mp = self.maps
+        cat = (lambda xs: np.concatenate(xs) if xs else np.zeros(0, np.int64))
+        return {
+            "steps": np.asarray(mp["steps"], np.int64),
+            "pop_sum": np.asarray(mp["pop_sum"], np.uint16),
+            "food_sum": np.asarray(mp["food_sum"], np.uint16),
+            "food_pre_sum": np.asarray(mp["food_pre_sum"], np.uint16),
+            "geno_record": cat(mp["geno_record"]),
+            "geno_code": cat(mp["geno_code"]),
+            "geno_count": cat(mp["geno_count"]),
+        }
 
     def summary(self, world: World) -> dict:
         extinct = world.population == 0
         out = {"is_extinct": extinct, "extinct_step": self.extinct_step,
                "final_population": world.population}
-        names = ["population", "altruism_rate", "donors_per_agent", "death_age"] + \
+        names = ["population", "altruism_rate", "intent_rate", "donors_per_agent", "eat_rate",
+                 "neighbor_rate", "death_age"] + \
                 [f"rate_{lab}" for lab in self.labels]
         for prefix in self.groups:
             for name in names:
@@ -143,7 +231,7 @@ class Recorder:
                 if extinct:
                     mean, std = math.nan, math.nan
                 out[f"{key}_mean"] = mean
-                if name in ("population", "altruism_rate", "death_age"):
+                if name in ("population", "altruism_rate", "intent_rate", "death_age"):
                     out[f"{key}_std"] = std
             if not extinct:
                 out[f"{prefix}deaths"] = self.acc[f"{prefix}death_age"].n
