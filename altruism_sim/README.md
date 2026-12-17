@@ -131,6 +131,10 @@ pip install -e ".[analysis]" && python analysis/neutral_comparison.py    # 中�
    （時期は試行ごとにばらばらで、起きない試行もある）。空間の指標はこれに影響されるので、`analysis/sweep_analysis.py` で
    (a) 条件ごとの置き換わった試行の割合（no と all で違わないかを Fisher の正確検定で確認）を出し、
    (b) 試行ごとに置き換わりの時点（onset / complete）を特定して、指標を前と後の期間に分けて比べる。検出は `altsim.sweeps`。
+   条件ごとに世代の長さ（1 世代 = 平均個体数 / 出生数 = 平均寿命）と評価区間の世代数も出し、置き換わりを 1 世代あたりでも比べる。
+   `analysis/sweep_board_comparison.py`（`--dt` で死亡閾値の実験）は 10×10 と 20×20 を比べ、浮動か選択かを判断する材料を出す:
+   浮動なら 1 世代あたりの始まる率は個体数によらず、かかる世代数は個体数に比例して長くなる。
+   選択なら率は個体数に比例して高くなり、かかる世代数はあまり変わらない。
 3. **利他は進化するか**: evolving_altruism の通常の条件と中立条件（量 0）を比べる。 → `analysis/neutral_comparison.py`
 4. **評判のような情報があれば勝てるか**: evolving_altruism_partner_obs で 3 と同じ比較をする。
 

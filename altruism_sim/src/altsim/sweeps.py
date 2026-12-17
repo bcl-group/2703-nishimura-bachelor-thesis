@@ -13,6 +13,22 @@
   期間: pre = step < onset_step、transition = onset_step 〜 complete_step（集計から除く）、post = step >= complete_step
   n_up_crossings: r が high を下から上に横切った回数。2 以上なら、置き換わりが一度戻った（不安定）ことを示す
   in_progress_at_end: 完了した置き換わりが無いが、最後の移動平均が 0.1 以上（置き換わりの途中で終わった）
+
+世代（add_generations）:
+  親は分裂後も生き続けるので「親子の世代」は数えにくい。ここでは 1 世代 = 集団が 1 回入れ替わる時間とし、
+  gen_time = 評価区間の 平均個体数 / 1 ステップあたりの出生数 を使う。平衡では出生数 = 死亡数なので、
+  これは平均寿命（Little の法則）と同じで、1 系統あたりの複製の間隔（突然変異が入る間隔）でもある。
+  births_mean が無い古い結果では death_age_mean（平均死亡年齢）で代用する（gen_time_source に記録）。
+  評価区間の gen_time を全期間に当てはめるので、個体数や出生率が時間で大きく変わる試行では近似になる。
+  wait_gen     = onset_step / gen_time（置き換わりが始まるまでの世代数）
+  duration_gen = (complete_step - onset_step) / gen_time（置き換わりにかかった世代数）
+  from_start   = onset が最初の window 記録以内（初期の遺伝子にすでに含まれていた。新しい突然変異ではない）
+
+浮動と選択の見分け方（個体数 N の違う 10x10 と 20x20 を比べる）:
+  中立（浮動）: 置き換わりが始まる率は 1 世代あたり突然変異率で N によらない。かかる時間は約 N 世代で N に比例して長くなる
+  有利（選択）: 始まる率は N に比例して高くなり、かかる時間は約 ln(N)/s 世代と短く、N にあまりよらない
+  sweep_rate_per_gen: 打ち切りを考えた 1 世代あたりの置き換わり率 = 置き換わった試行数 / 観測した世代数の合計
+  （置き換わった試行は wait_gen まで、置き換わらなかった試行は最後まで。from_start の試行は除く）
 """
 from __future__ import annotations
 
@@ -135,3 +151,40 @@ def phase_means(r: Results, sweeps: pd.DataFrame, *, start: int | None = None,
     out = pd.DataFrame(rows)
     ident = [c for c in sweeps.columns if c not in out.columns or c in ("condition_id", "run_id")]
     return out.merge(sweeps[ident], on=["condition_id", "run_id"], how="left")
+
+
+def add_generations(sw: pd.DataFrame, *, eval_start: int, total_steps: int, window_steps: int = 21_000) -> pd.DataFrame:
+    """sweep_table の結果に世代の列を足す（説明はモジュールの docstring）。"""
+    sw = sw.copy()
+    if "births_mean" in sw and sw["births_mean"].notna().any():
+        sw["gen_time"] = sw["population_mean"] / sw["births_mean"]
+        sw["gen_time_source"] = "population/births"
+    else:
+        sw["gen_time"] = sw["death_age_mean"]
+        sw["gen_time_source"] = "death_age"
+    sw.loc[~np.isfinite(sw["gen_time"]) | (sw["gen_time"] <= 0), "gen_time"] = np.nan
+    end = sw["extinct_step"].where(sw["is_extinct"].astype(bool), total_steps).astype(float)
+    sw["eval_generations"] = (end - eval_start + 1).clip(lower=0) / sw["gen_time"]
+    sw["total_generations"] = end / sw["gen_time"]
+    sw["wait_gen"] = sw["onset_step"] / sw["gen_time"]
+    sw["complete_gen"] = sw["complete_step"] / sw["gen_time"]
+    sw["duration_gen"] = (sw["complete_step"] - sw["onset_step"]) / sw["gen_time"]
+    sw["from_start"] = sw["swept"].astype(bool) & (sw["onset_step"] <= window_steps)
+    # 打ち切りを考えた率の計算用: 観測した世代数（置き換わった試行は onset まで、ほかは最後まで）
+    sw["exposure_gen"] = np.where(sw["swept"].astype(bool), sw["wait_gen"], sw["total_generations"])
+    return sw
+
+
+def sweep_rate(sw: pd.DataFrame) -> dict:
+    """1 世代あたりの置き換わり率（指数分布の最尤推定、打ち切りあり）と 95% 信頼区間。from_start と全滅を除く。"""
+    from scipy.stats import chi2
+    g = sw[~sw["from_start"].astype(bool) & ~sw["is_extinct"].astype(bool)]
+    g = g[np.isfinite(g["exposure_gen"])]
+    k, expo = int(g["swept"].sum()), float(g["exposure_gen"].sum())
+    if expo <= 0:
+        return {"n_at_risk": len(g), "n_events": k, "exposure_gen": expo, "sweep_rate_per_gen": np.nan,
+                "rate_lo": np.nan, "rate_hi": np.nan}
+    lo = chi2.ppf(0.025, 2 * k) / 2 / expo if k > 0 else 0.0
+    hi = chi2.ppf(0.975, 2 * k + 2) / 2 / expo
+    return {"n_at_risk": len(g), "n_events": k, "exposure_gen": expo, "sweep_rate_per_gen": k / expo,
+            "rate_lo": lo, "rate_hi": hi}

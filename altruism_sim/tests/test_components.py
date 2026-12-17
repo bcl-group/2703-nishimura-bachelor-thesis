@@ -462,3 +462,23 @@ def test_detect_sweep_reverted_is_not_swept():
     v = np.r_[np.zeros(100), np.full(200, 0.58), np.zeros(200)]   # 置き換わったが元に戻った
     d = detect_sweep(_sweep_series(v))
     assert not d["swept"] and d["n_up_crossings"] == 1
+
+
+def test_add_generations_and_censored_rate():
+    import pandas as pd
+    from altsim.sweeps import add_generations, sweep_rate
+    sw = pd.DataFrame({
+        "population_mean": [15.0, 15.0, 15.0, 15.0], "births_mean": [0.0005] * 4,     # gen_time = 30000
+        "death_age_mean": [1.0] * 4, "is_extinct": [False] * 4, "extinct_step": [np.nan] * 4,
+        "swept": [True, True, False, True], "onset_step": [300_000, 3_000, np.nan, 600_000],
+        "complete_step": [390_000, 90_000, np.nan, 690_000],
+    })
+    g = add_generations(sw, eval_start=500_001, total_steps=1_000_000)
+    assert g["gen_time"].tolist() == [30000.0] * 4
+    assert g.loc[0, "wait_gen"] == pytest.approx(10) and g.loc[0, "duration_gen"] == pytest.approx(3)
+    assert g.loc[2, "total_generations"] == pytest.approx(1_000_000 / 30000)
+    assert g.loc[0, "eval_generations"] == pytest.approx(500_000 / 30000)
+    assert g["from_start"].tolist() == [False, True, False, False]
+    r = sweep_rate(g)            # from_start（試行 1）を除く: 2 回 / (10 + 33.33 + 20) 世代
+    assert r["n_events"] == 2 and r["sweep_rate_per_gen"] == pytest.approx(2 / (10 + 1_000_000 / 30000 + 20))
+    assert r["rate_lo"] < r["sweep_rate_per_gen"] < r["rate_hi"]
