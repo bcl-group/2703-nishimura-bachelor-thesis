@@ -71,12 +71,44 @@ def frame_stats(pop_sum: np.ndarray, food_sum: np.ndarray, food_pre_sum: np.ndar
     return out
 
 
+def _relation_many(S: np.ndarray, F: np.ndarray, suffix: str) -> dict:
+    """_food_relation を記録 T 枚分まとめて計算する（S, F は [T, マス数]）。"""
+    with np.errstate(invalid="ignore", divide="ignore"):
+        sc = S - S.mean(1, keepdims=True)
+        fc = F - F.mean(1, keepdims=True)
+        denom = np.sqrt((sc ** 2).sum(1) * (fc ** 2).sum(1))
+        corr = np.where(denom > 0, (sc * fc).sum(1) / np.where(denom > 0, denom, 1), np.nan)
+        ssum, fm = S.sum(1), F.mean(1)
+        ok = (ssum > 0) & (fm > 0)
+        expo = np.where(ok, (S * F).sum(1) / np.where(ok, ssum * fm, 1), np.nan)
+    return {f"corr_pop_food{suffix}": corr, f"food_exposure_ratio{suffix}": expo}
+
+
 def map_stats(maps: Maps) -> pd.DataFrame:
-    """記録ごとの空間統計（1 行 = 1 記録）。"""
-    pre = maps.food_pre_sum if maps.food_pre_sum is not None else [None] * len(maps.steps)
-    rows = [{"step": int(t), **frame_stats(ps, fs, fp)}
-            for t, ps, fs, fp in zip(maps.steps, maps.pop_sum, maps.food_sum, pre)]
-    return pd.DataFrame(rows)
+    """記録ごとの空間統計（1 行 = 1 記録）。frame_stats と同じ値を、全記録まとめて計算する。"""
+    T = len(maps.steps)
+    S = maps.pop_sum.reshape(T, -1).astype(float)
+    F = maps.food_sum.reshape(T, -1).astype(float)
+    n_cells = S.shape[1] if T else 1
+    with np.errstate(invalid="ignore", divide="ignore"):
+        sm, sv = S.mean(1), S.var(1)
+        fm, fv = F.mean(1), F.var(1)
+        pos = sm > 0
+        cols = {
+            "step": maps.steps.astype(int),
+            "pop_mean": sm / NEIGHBORHOOD,
+            "pop_vmr": np.where(pos, sv / np.where(pos, sm, 1), np.nan),
+            "pop_vmr_rel": np.where(pos, sv / np.where(pos, sm, 1), np.nan) / random_vmr(n_cells),
+            "pop_cv": np.where(pos, np.sqrt(sv) / np.where(pos, sm, 1), np.nan),
+            "food_mean": fm / NEIGHBORHOOD,
+            "food_cv": np.where(fm > 0, np.sqrt(fv) / np.where(fm > 0, fm, 1), np.nan),
+        }
+    cols.update(_relation_many(S, F, ""))
+    if maps.food_pre_sum is not None:
+        cols.update(_relation_many(S, maps.food_pre_sum.reshape(T, -1).astype(float), "_pre"))
+    else:
+        cols.update({"corr_pop_food_pre": np.full(T, np.nan), "food_exposure_ratio_pre": np.full(T, np.nan)})
+    return pd.DataFrame(cols)
 
 
 STAT_COLS = ["pop_vmr", "pop_vmr_rel", "pop_cv", "corr_pop_food_pre", "food_exposure_ratio_pre",

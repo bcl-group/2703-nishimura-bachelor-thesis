@@ -127,6 +127,10 @@ pip install -e ".[analysis]" && python analysis/neutral_comparison.py    # 中�
    個体の居る場所の餌の多さ（`food_exposure_ratio_pre`）を比べる。`_pre` は同じステップの「食べる前」の餌
    （`food_pre_sum`）で、`_pre` の無いものはステップ終了時（食べた後）の餌（`food_sum`）。計算は `altsim.spatial` で行う。
    → `analysis/spatial_analysis.py --example-threshold -2.5`
+   **行動の置き換わり**: 移動の遺伝子では、各試行で avoid_other の割合が 0 付近から約 0.58 へ 1 回だけ急に置き換わる
+   （時期は試行ごとにばらばらで、起きない試行もある）。空間の指標はこれに影響されるので、`analysis/sweep_analysis.py` で
+   (a) 条件ごとの置き換わった試行の割合（no と all で違わないかを Fisher の正確検定で確認）を出し、
+   (b) 試行ごとに置き換わりの時点（onset / complete）を特定して、指標を前と後の期間に分けて比べる。検出は `altsim.sweeps`。
 3. **利他は進化するか**: evolving_altruism の通常の条件と中立条件（量 0）を比べる。 → `analysis/neutral_comparison.py`
 4. **評判のような情報があれば勝てるか**: evolving_altruism_partner_obs で 3 と同じ比較をする。
 

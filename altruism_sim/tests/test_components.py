@@ -406,3 +406,59 @@ def test_budget_identity_on_clone_and_death(quiet):
     assert info.cloned.tolist() == [True, False] and info.died.tolist() == [False, True]
     assert info.clone_energy_lost == pytest.approx(100.1)
     assert info.death_energy_removed == pytest.approx(50.05)
+
+
+def test_map_stats_vectorised_matches_frame_stats():
+    from altsim.metrics import neighborhood_sum
+    from altsim.results import Maps
+    from altsim.spatial import frame_stats, map_stats
+    rng = np.random.default_rng(3)
+    T, size = 6, 10
+    pops, foods, pres = [], [], []
+    for t in range(T):
+        c = np.zeros((size, size), int)
+        if t != 2:     # 記録 2 は全滅（個体 0）
+            np.add.at(c, (rng.integers(0, size, 15), rng.integers(0, size, 15)), 1)
+        pops.append(neighborhood_sum(c))
+        foods.append(neighborhood_sum(rng.integers(0, 4, (size, size))))
+        pres.append(neighborhood_sum(rng.integers(0, 4, (size, size))))
+    m = Maps(steps=np.arange(T), pop_sum=np.array(pops), food_sum=np.array(foods),
+             food_pre_sum=np.array(pres), genotypes=None)
+    df = map_stats(m)
+    for t in range(T):
+        ref = frame_stats(pops[t], foods[t], pres[t])
+        for k, v in ref.items():
+            got = df.loc[t, k]
+            assert (np.isnan(v) and np.isnan(got)) or got == pytest.approx(v), (t, k)
+
+
+def _sweep_series(values, every=1000):
+    import pandas as pd
+    steps = np.arange(1, len(values) + 1) * every
+    return pd.DataFrame({"step": steps, "rate_avoid_other": values})
+
+
+def test_detect_sweep_finds_single_sweep():
+    from altsim.sweeps import detect_sweep
+    rng = np.random.default_rng(0)
+    v = np.r_[np.zeros(300), np.linspace(0, 0.58, 50), np.full(400, 0.58)] + rng.normal(0, 0.02, 750)
+    d = detect_sweep(_sweep_series(np.clip(v, 0, 1)))
+    assert d["swept"] and d["n_up_crossings"] == 1 and not d["in_progress_at_end"]
+    assert 280_000 <= d["onset_step"] <= 310_000      # 立ち上がりは記録 300 付近
+    assert 330_000 <= d["complete_step"] <= 360_000    # 0.8 x plateau に達するのは記録 340 付近
+
+
+def test_detect_sweep_none_and_in_progress():
+    from altsim.sweeps import detect_sweep
+    d = detect_sweep(_sweep_series(np.zeros(500)))
+    assert not d["swept"] and not d["in_progress_at_end"]
+    v = np.r_[np.zeros(480), np.linspace(0, 0.4, 20)]      # 最後に上がり始めた
+    d = detect_sweep(_sweep_series(v))
+    assert not d["swept"] and d["in_progress_at_end"]
+
+
+def test_detect_sweep_reverted_is_not_swept():
+    from altsim.sweeps import detect_sweep
+    v = np.r_[np.zeros(100), np.full(200, 0.58), np.zeros(200)]   # 置き換わったが元に戻った
+    d = detect_sweep(_sweep_series(v))
+    assert not d["swept"] and d["n_up_crossings"] == 1
