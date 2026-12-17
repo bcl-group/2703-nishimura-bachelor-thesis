@@ -51,8 +51,13 @@ class StepInfo:
     death_ages: np.ndarray
     death_groups: np.ndarray
     food_consumed: int
-    food_before: np.ndarray     # ステップ開始時（食べる前・新しい餌が湧く前）の餌 [S, S]
     attacks: int
+    food_before: np.ndarray     # ステップ開始時（食べる前・新しい餌が湧く前）の餌 [S, S]
+    # エネルギー収支（集団全体のエネルギー E の変化 = 食べた餌 − 消費 − 攻撃 − clone_energy_lost + death_energy_removed）
+    food_added: int = 0         # このステップの発生で実際に増えた餌の量
+    food_overwritten: int = 0   # 発生が既存の餌に重なって無駄になった量
+    clone_energy_lost: float = 0.0     # 分裂（reset）で捨てられたエネルギー
+    death_energy_removed: float = 0.0  # 死亡個体とともに消えた負のエネルギーの絶対値（集団全体の E はその分増える）
 
 
 def neighbor_cell_table(size: int) -> list[list[list[tuple[int, int]]]]:
@@ -165,10 +170,16 @@ class World:
     # ------------------------------------------------------------------
     # 環境
     # ------------------------------------------------------------------
-    def spawn_food(self, prob: float) -> None:
-        """各セル独立に確率 prob で餌を置く（既にある餌は耐久値がリセットされる）。"""
+    def spawn_food(self, prob: float) -> tuple[int, int]:
+        """各セル独立に確率 prob で餌を置く（既にある餌は耐久値がリセットされる）。
+
+        戻り値: (実際に増えた餌の量, 上書きで無駄になった量)。両者の和 = 発生セル数 × durability。
+        """
         mask = self.rng.np.random((self.size, self.size)) < prob
+        before = int(self.food[mask].sum())
         self.food[mask] = self.food_durability
+        placed = int(mask.sum()) * self.food_durability
+        return placed - before, before
 
     def spawn_predators(self, prob: float) -> None:
         """捕食者の居ないセルに確率 prob で捕食者を置く（重ならない）。"""
@@ -332,7 +343,9 @@ class World:
 
         parents = np.flatnonzero(cloned)
         parent_energy = energy_after.copy()
+        clone_energy_lost = 0.0
         if self.energy_mode == "reset":
+            clone_energy_lost = float(energy_after[parents].sum())   # 親子とも 0 から始めるので捨てられる
             parent_energy[parents] = 0.0
             child_energy = np.zeros(len(parents))
         else:  # split
@@ -356,7 +369,7 @@ class World:
         if self.predators_enabled:
             self.update_predators()
             self.spawn_predators(float(self.pred_cfg["step_prob"]))
-        self.spawn_food(float(self.cfg["food"]["step_prob"]))
+        food_added, food_overwritten = self.spawn_food(float(self.cfg["food"]["step_prob"]))
         self.step_count += 1
 
         return StepInfo(
@@ -365,6 +378,9 @@ class World:
             food_gain=food_gain, damage=damage, energy_after=energy_after, died=died, cloned=cloned,
             death_ages=death_ages, death_groups=death_groups,
             food_consumed=int(consumed.sum()), attacks=attacks, food_before=food0,
+            food_added=food_added, food_overwritten=food_overwritten,
+            clone_energy_lost=clone_energy_lost,
+            death_energy_removed=float(-energy_after[died].sum()),
         )
 
     def _mutate(self, weights: np.ndarray) -> np.ndarray:

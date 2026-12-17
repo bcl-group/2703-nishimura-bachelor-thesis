@@ -116,7 +116,11 @@ pip install -e ".[analysis]" && python analysis/neutral_comparison.py    # 中�
 1. **固定形質での比較**（`dt_{no_altruism,all_altruists,mixed_altruists}_{10,20}.yaml`、`scripts/run_thesis_dt.sh`）:
    死亡閾値を -125〜-5（20 刻み）と -4.5〜-0.5（1 刻み）で振り、平均人口・平均死亡年齢・生存率を比べる。
    → `analysis/death_threshold_comparison.py`
-2. **なぜ有利か**（同じ結果を使う）: 餌との遭遇率 `eat_rate`、群れの度合い `neighbor_rate`、
+2. **なぜ有利か**（同じ結果を使う）: まずエネルギー収支で分ける。平衡では
+   個体数 × loss ≈ 食べた餌 − 分裂で捨てたエネルギー + 死亡で消えた負のエネルギー なので、
+   人口の差は「餌を多く食べた（`food_eaten_share`）」か「長生きで世代交代が少ない（`births`, `clone_energy_lost`）」に分けられる
+   （`dt_budget_board*.png`）。`eat_rate`（1 個体あたり）は平衡でほぼ 供給量/個体数 になるので、採餌の上手さの比較には使わない。
+   次に、群れの度合い `neighbor_rate`、
    密度マップから計算する人口の偏り（主な指標は `pop_vmr` = 9 近傍個体数の 分散÷平均、ランダム配置で約 1。
    `pop_cv` は個体数が多いほど小さくなるので補助）、人口密度と餌密度の相関（`corr_pop_food_pre`）、
    個体の居る場所の餌の多さ（`food_exposure_ratio_pre`）を比べる。`_pre` は同じステップの「食べる前」の餌

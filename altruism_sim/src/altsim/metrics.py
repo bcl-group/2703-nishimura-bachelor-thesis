@@ -8,13 +8,24 @@
                               意思 = trait: 形質 1 / gene: 譲渡ビット 1。condition や譲渡量（0 でも）に関係しない
   donors_per_agent_mean       各ステップの「譲渡した個体数 / 行動した個体数」の平均
   eat_rate_mean               各ステップの「餌を食べた個体数 / 行動した個体数」の平均（餌との遭遇率）
+                              注意: 平衡では 食べた餌の総量 ≈ 餌の供給量 なので、eat_rate はほぼ 供給量/個体数 になり、
+                              採餌の上手さではなく個体数の逆数を表す。採餌の比較には food_eaten / food_added を使う
   neighbor_rate_mean          各ステップの「周囲 3x3 に他個体が居た個体数 / 行動した個体数」の平均（群れの度合い）
+  エネルギー収支（1 ステップあたりの平均。集団全体）:
+    food_eaten_mean           食べた餌のエネルギー
+    food_added_mean           発生で実際に増えた餌の量（food_overwritten_mean は上書きで無駄になった量）
+    food_eaten_share_mean     評価区間の food_eaten の合計 / food_added の合計（供給された餌のうち食べられた割合）
+    births_mean               出生数
+    clone_energy_lost_mean    分裂（reset）で捨てられたエネルギー
+    death_energy_removed_mean 死亡とともに消えた負のエネルギーの絶対値（集団全体の E を増やす）
+    平衡では 個体数 × loss_per_step ≈ food_eaten − clone_energy_lost + death_energy_removed（− 捕食者の攻撃）
   rate_<action>_mean          各ステップの「その行動をした個体の割合」の平均
   death_age_mean/std, deaths  死亡した個体の年齢
   （trait のとき）alt_ / non_ で始まる同じ指標を利他集団・非利他集団に分けて出す
 
 時系列（timeseries.csv、step 1 と record_every ごと）:
-  区間の指標（直前の記録から今回までの集計）: altruism_rate, intent_rate, eat_rate, neighbor_rate, rate_<action>
+  区間の指標（直前の記録から今回までの集計）: altruism_rate, intent_rate, eat_rate, neighbor_rate, rate_<action>,
+    エネルギー収支（1 ステップあたり）food_eaten, food_added, food_overwritten, births, clone_energy_lost, death_energy_removed
   記録時点の値: population, mean_energy, 重みの周辺頻度 w_<出力>_<観測>_<m1|z|p1>
   （出力は move0, move1, ..., give。値 -1/0/1 をそれぞれ m1/z/p1 と書く）
 record_maps: true のときは記録時点の 9 近傍密度マップと遺伝子型頻度も保持する（runner が npz に保存）。
@@ -71,6 +82,9 @@ def neighborhood_sum(grid: np.ndarray) -> np.ndarray:
         for dy in shifts:
             out += np.roll(grid, (dx, dy), axis=(0, 1))
     return out
+
+
+BUDGET = ["food_eaten", "food_added", "food_overwritten", "births", "clone_energy_lost", "death_energy_removed"]
 
 
 class Recorder:
@@ -137,6 +151,19 @@ class Recorder:
                 for lab in self.labels:
                     iv[f"{prefix}{lab}"] += labels.count(lab)
 
+        budget = {
+            "food_eaten": float(info.food_gain.sum()), "food_added": info.food_added,
+            "food_overwritten": info.food_overwritten, "births": int(info.cloned.sum()),
+            "clone_energy_lost": info.clone_energy_lost, "death_energy_removed": info.death_energy_removed,
+        }
+        if in_eval:
+            for k, v in budget.items():
+                self.acc[k].add(v)
+        if self.record_every:
+            for k, v in budget.items():
+                self._interval[f"b_{k}"] += v
+            self._interval["b_steps"] += 1
+
         if self.record_every and (step == 1 or step % self.record_every == 0 or world.population == 0):
             self._record_sample(step, world, info)
 
@@ -159,6 +186,9 @@ class Recorder:
             row[f"{prefix}neighbor_rate"] = nb / ac if ac else math.nan
             for lab in self.labels:
                 row[f"{prefix}rate_{lab}"] = iv[f"{prefix}{lab}"] / ac if ac else math.nan
+        nsteps = iv["b_steps"]
+        for k in BUDGET:
+            row[k] = iv[f"b_{k}"] / nsteps if nsteps else math.nan
         row.update(self._weight_freqs(world))
         self.timeseries.append(row)
         if self.record_genotypes:
@@ -235,4 +265,8 @@ class Recorder:
                     out[f"{key}_std"] = std
             if not extinct:
                 out[f"{prefix}deaths"] = self.acc[f"{prefix}death_age"].n
+        for k in BUDGET:
+            out[f"{k}_mean"] = math.nan if extinct or k not in self.acc else self.acc[k].result()[0]
+        fa = out["food_added_mean"]
+        out["food_eaten_share_mean"] = out["food_eaten_mean"] / fa if fa and not math.isnan(fa) else math.nan
         return out

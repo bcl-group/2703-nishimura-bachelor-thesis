@@ -1,7 +1,9 @@
 """解析 2: なぜ利他集団は存続に有利なのか。「集団で移動し、餌との遭遇率を上げている」かを調べる。
 
 死亡閾値スイープ（thesis_dt_*）の各試行について、評価区間の平均を比べる。
-  eat_rate             餌を食べた個体の割合（1 ステップあたりの餌との遭遇率）
+  food_eaten_share     供給された餌のうち食べられた割合（集団としての採餌の上手さ）
+  eat_rate             餌を食べた個体の割合。平衡ではほぼ 供給量/個体数 なので、個体数の多い集団ほど低くなる
+                       （採餌の上手さの比較には food_eaten_share を使う）
   neighbor_rate        周囲 3x3 に他個体が居た個体の割合（群れの度合い）
   pop_vmr              【偏りの主な指標】9 近傍個体数の 分散÷平均。ランダム配置で約 1、> 1 なら固まっている
   pop_cv               補助（個体数が多いほど小さくなるので、個体数の違う集団の比較には向かない）
@@ -34,7 +36,8 @@ from altsim.results import load_maps
 from altsim.spatial import run_level_spatial, spatial_timeseries
 
 METRICS = [
-    ("eat_rate_mean", "eat rate"),
+    ("food_eaten_share_mean", "share of food eaten"),
+    ("eat_rate_mean", "eat rate (~supply/pop)"),
     ("neighbor_rate_mean", "neighbor rate"),
     ("pop_vmr_mean", "clustering: var/mean (random~1)"),
     ("pop_cv_mean", "pop CV (aux.)"),
@@ -114,7 +117,7 @@ def example(results, board: int, dt: float, out: Path) -> None:
     # 時間推移
     labels = action_labels(next(iter(results.values())).config)
     spatial_cols = ("pop_vmr", "pop_cv", "corr_pop_food_pre", "food_exposure_ratio_pre")
-    panels = ["population", "eat_rate", "neighbor_rate", *spatial_cols] + [f"rate_{a}" for a in labels]
+    panels = ["population", "food_eaten", "eat_rate", "neighbor_rate", "births", *spatial_cols] + [f"rate_{a}" for a in labels]
     ncol = 3
     nrow = int(np.ceil(len(panels) / ncol))
     fig, axes = plt.subplots(nrow, ncol, figsize=(4.2 * ncol, 2.6 * nrow), squeeze=False)

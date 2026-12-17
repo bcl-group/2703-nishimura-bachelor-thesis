@@ -33,6 +33,14 @@ def test_invariants(model):
         assert (info.given >= 0).all() and (info.received >= 0).all()
         assert (info.given[~info.gave] == 0).all()
 
+        # 集団全体のエネルギー収支
+        total_after = w.energy.sum()
+        expected_total = (info.energy_before.sum() - w.loss * n + info.food_gain.sum() - info.damage.sum()
+                          - info.clone_energy_lost + info.death_energy_removed)
+        assert total_after == pytest.approx(expected_total)
+        assert info.food_added >= 0 and info.food_overwritten >= 0
+        assert (info.food_added + info.food_overwritten) % w.cfg["food"]["durability"] == 0
+
         # 餌
         assert (w.food >= 0).all() and (w.food <= w.cfg["food"]["durability"]).all()
         assert info.food_consumed == int((info.food_gain > 0).sum())

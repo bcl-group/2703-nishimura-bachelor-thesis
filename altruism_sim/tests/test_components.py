@@ -374,3 +374,22 @@ def test_pop_vmr_is_about_one_for_random_placement():
         np.add.at(counts, (rng.integers(0, size, n), rng.integers(0, size, n)), 1)
         vals.append(frame_stats(neighborhood_sum(counts), np.ones((size, size)))["pop_vmr"])
     assert np.mean(vals) == pytest.approx(1 - 9 / size**2, abs=0.03)
+
+
+def test_spawn_food_reports_added_and_overwritten():
+    w = make_world("no_altruism", **{"food.initial_prob": 0.0})
+    w.food = empty_food(); w.food[0, 0] = 2
+    added, over = w.spawn_food(1.0)            # 全セルに発生
+    d = w.cfg["food"]["durability"]
+    assert over == 2
+    assert added == 100 * d - 2
+    assert (w.food == d).all()
+
+
+def test_budget_identity_on_clone_and_death(quiet):
+    w = make_world("no_altruism", **quiet, **{"reproduction.mutation_rate": 0.0, "energy.death_threshold": -50.0})
+    w.set_state(positions=[(2, 2), (7, 7)], energies=[100.2, -49.95])
+    info = w.step()
+    assert info.cloned.tolist() == [True, False] and info.died.tolist() == [False, True]
+    assert info.clone_energy_lost == pytest.approx(100.1)
+    assert info.death_energy_removed == pytest.approx(50.05)

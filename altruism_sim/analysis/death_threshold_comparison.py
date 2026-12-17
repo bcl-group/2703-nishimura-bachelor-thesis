@@ -4,6 +4,10 @@
 出力（analysis/figures/）:
   dt_board<B>.png             平均人口・平均死亡年齢・生存率 vs 死亡閾値（左: <= -5、右: -5〜0）。誤差棒は試行間 SD
   dt_mixed_share_board<B>.png mixed の利他個体の割合と、利他/利己別の平均死亡年齢 vs 死亡閾値
+  dt_budget_board<B>.png      エネルギー収支の各項 vs 死亡閾値。平衡では
+                                個体数 × loss ≈ 食べた餌 − 分裂で捨てたエネルギー + 死亡で消えた負のエネルギー
+                              なので、人口の差が「餌を多く食べた」ためか「世代交代が少なく分裂で捨てる量が少ない」
+                              ためかを分けて見られる。最下段は収支から予測した人口と実測の比（≈ 1 なら収支で説明できる）
   dt_table.csv                盤面・ラベル・死亡閾値ごとの平均・SD・生存率
   dt_tests.csv                死亡閾値ごとの no_altruism vs all_altruists の Mann-Whitney U 検定（生存試行のみ）
 
@@ -84,6 +88,8 @@ def main(argv=None):
             fig.tight_layout()
             fig.savefig(out / f"dt_mixed_share_board{board}.png", dpi=150)
 
+        budget(runs, board, out)
+
     if tables:
         pd.concat(tables, ignore_index=True).to_csv(out / "dt_table.csv", index=False)
     if tests:
@@ -92,6 +98,30 @@ def main(argv=None):
         with pd.option_context("display.width", 200, "display.max_rows", 200):
             print(t.round(4).to_string(index=False))
     print(f"saved: {out}")
+
+
+def budget(runs: pd.DataFrame, board: int, out: Path) -> None:
+    if "food_eaten_mean" not in runs:
+        return
+    runs = runs.copy()
+    loss = 0.1
+    runs["net_turnover_loss"] = runs["clone_energy_lost_mean"] - runs["death_energy_removed_mean"]
+    runs["predicted_population"] = (runs["food_eaten_mean"] - runs["net_turnover_loss"]) / loss
+    runs["predicted_over_observed"] = runs["predicted_population"] / runs["population_mean"]
+    rows = [("food_eaten_mean", "food eaten / step"),
+            ("food_eaten_share_mean", "share of supplied food eaten"),
+            ("births_mean", "births / step"),
+            ("net_turnover_loss", "clone loss - death gain / step"),
+            ("predicted_over_observed", "predicted / observed pop")]
+    fig, axes = C.two_panel_axes(len(rows), f"{board}x{board} board: energy budget")
+    for row, (metric, ylabel) in enumerate(rows):
+        st = C.run_stats(runs, metric)
+        for lab, g in st.groupby("label", sort=False):
+            C.plot_vs_threshold(axes[row], g[C.DT], g[metric], g[f"{metric}_sd"], lab)
+        axes[row, 0].set_ylabel(ylabel, fontsize=8)
+    axes[0, 1].legend(fontsize=7)
+    fig.tight_layout()
+    fig.savefig(out / f"dt_budget_board{board}.png", dpi=150)
 
 
 if __name__ == "__main__":

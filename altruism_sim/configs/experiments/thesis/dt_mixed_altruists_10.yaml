@@ -1,6 +1,6 @@
 # 卒論解析 1: mixed_altruists の死亡閾値スイープ（盤面 10x10・初期 20 体）
 # -5 より低い値は 20 刻み、-5〜0 は 1 刻み（これまでのスイープと同じ値）
-# total_steps / eval_start_step は暫定値（パイロットの結果で決める）
+# 100 万ステップ・評価 50 万以降（2026-12-17 決定。平均人口・死亡年齢は早く落ち着き、3600 試行あるため）
 experiment_name: thesis_dt_mixed_altruists_10
 model: mixed_altruists
 simulation:
