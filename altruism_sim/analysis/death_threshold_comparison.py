@@ -110,7 +110,7 @@ def budget(runs: pd.DataFrame, board: int, out: Path) -> None:
     runs["predicted_population"] = (runs["food_eaten_mean"] - runs["net_turnover_loss"]) / loss
     runs["predicted_over_observed"] = runs["predicted_population"] / runs["population_mean"]
     rows = [("food_eaten_mean", "food eaten / step"),
-            ("food_eaten_share_mean", "share of supplied food eaten"),
+            ("food_wasted_share_mean", "share of food wasted (overwritten)"),
             ("births_mean", "births / step"),
             ("net_turnover_loss", "clone loss - death gain / step"),
             ("predicted_over_observed", "predicted / observed pop")]

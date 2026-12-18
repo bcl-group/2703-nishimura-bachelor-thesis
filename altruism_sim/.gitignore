@@ -7,3 +7,4 @@ results/
 .claude/worktrees/
 # NFS が開いたまま消されたファイルを一時的に残すもの
 .nfs*
+analysis/cache/

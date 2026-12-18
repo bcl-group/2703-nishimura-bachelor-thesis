@@ -41,7 +41,7 @@ PHASE_METRICS = [
     ("neighbor_rate", "neighbor rate"),
     ("corr_pop_food_pre", "corr(pop, food before eating)"),
     ("food_exposure_ratio_pre", "food exposure (before eating)"),
-    ("food_eaten_share", "share of food eaten"),
+    ("food_wasted_share", "share of food wasted (overwritten)"),
     ("population", "population"),
     ("births", "births / step"),
 ]
@@ -56,7 +56,7 @@ def load_tables(results: dict, start: int | None):
         sw = add_generations(C.with_labels(r, sweep_table(r)), eval_start=int(sim["eval_start_step"]),
                              total_steps=int(sim["total_steps"])).assign(experiment=name, board=board)
         ph = phase_means(r, sw, start=start)
-        ph["food_eaten_share"] = ph["food_eaten"] / ph["food_added"]
+        ph["food_wasted_share"] = ph["food_overwritten"] / (ph["food_added"] + ph["food_overwritten"])
         sw_all.append(sw)
         ph_all.append(ph)
     return pd.concat(sw_all, ignore_index=True), pd.concat(ph_all, ignore_index=True)

@@ -1,9 +1,9 @@
 """解析 2: なぜ利他集団は存続に有利なのか。「集団で移動し、餌との遭遇率を上げている」かを調べる。
 
 死亡閾値スイープ（thesis_dt_*）の各試行について、評価区間の平均を比べる。
-  food_eaten_share     供給された餌のうち食べられた割合（集団としての採餌の上手さ）
+  food_wasted_share    発生した餌のうち、食べられる前に上書きされて無駄になった割合（集団としての採餌の下手さ）
   eat_rate             餌を食べた個体の割合。平衡ではほぼ 供給量/個体数 なので、個体数の多い集団ほど低くなる
-                       （採餌の上手さの比較には food_eaten_share を使う）
+                       （採餌の上手さの比較には food_wasted_share を使う）
   neighbor_rate        周囲 3x3 に他個体が居た個体の割合（群れの度合い）
   pop_vmr              【偏りの主な指標】9 近傍個体数の 分散÷平均。ランダム配置で 1 - 9/マス数（約 1）、大きいほど固まっている
   pop_vmr_rel          pop_vmr をランダム配置の基準で割った値（基準 = 1）。盤面をまたいで比べるとき、図にはこちらを使う
@@ -37,7 +37,7 @@ from altsim.results import load_maps
 from altsim.spatial import run_level_spatial, spatial_timeseries
 
 METRICS = [
-    ("food_eaten_share_mean", "share of food eaten"),
+    ("food_wasted_share_mean", "share of food wasted (overwritten)"),
     ("eat_rate_mean", "eat rate (~supply/pop)"),
     ("neighbor_rate_mean", "neighbor rate"),
     ("pop_vmr_rel_mean", "clustering: VMR / random (=1)"),

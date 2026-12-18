@@ -54,11 +54,16 @@ def load_results(name_or_path: str | Path, which: str = "latest") -> Results:
         f = d / name
         return pd.read_csv(f) if f.exists() else None
 
+    runs = pd.read_csv(d / "runs.csv")
+    # 後から足した指標を、古い結果でも同じ列名で使えるようにする
+    if "food_wasted_share_mean" not in runs and {"food_added_mean", "food_overwritten_mean"} <= set(runs):
+        total = runs["food_added_mean"] + runs["food_overwritten_mean"]
+        runs["food_wasted_share_mean"] = runs["food_overwritten_mean"] / total.where(total > 0)
     return Results(
         path=d,
         config=yaml.safe_load((d / "config_resolved.yaml").read_text(encoding="utf-8")),
         meta=json.loads((d / "meta.json").read_text()),
-        runs=pd.read_csv(d / "runs.csv"),
+        runs=runs,
         summary=pd.read_csv(d / "summary.csv"),
         timeseries=opt("timeseries.csv"),
         genotypes=opt("genotypes.csv"),

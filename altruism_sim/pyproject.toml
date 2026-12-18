@@ -11,7 +11,7 @@ dependencies = ["numpy", "pandas", "pyyaml"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
-analysis = ["matplotlib", "scipy"]
+analysis = ["matplotlib", "scipy", "notebook", "ipykernel", "nbformat", "nbconvert"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

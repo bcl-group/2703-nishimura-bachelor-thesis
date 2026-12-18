@@ -1,0 +1,282 @@
+"""analysis/thesis_results.ipynb で使う読み込み・集計・作図の関数（卒論本番: thesis_final_dt_*_10）。
+
+ノートブックには解説と考察を書き、計算と図の細部はここにまとめる。
+"""
+from __future__ import annotations
+
+import math
+import warnings
+from pathlib import Path
+
+import matplotlib
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from matplotlib import font_manager
+from scipy.stats import binomtest, mannwhitneyu
+
+from altsim.results import Results, load_maps, load_results
+from altsim.spatial import run_level_spatial
+from altsim.sweeps import sweep_table
+
+warnings.filterwarnings("ignore", category=RuntimeWarning)
+
+DT = "energy.death_threshold"
+PREFIX = "thesis_final_dt_"
+BOARD = 10
+LOSS = 0.1
+CACHE = Path(__file__).resolve().parent / "cache"
+
+# 色: 既定の分類色の順番どおり（no = 1 番の青、all = 2 番の橙）。mixed は 3 番の緑を濃さで 3 段に分ける
+COLORS = {
+    "no_altruism": "#257de0",
+    "all_altruists": "#f47230",
+    "mixed 3:7": "#7fdcc8",
+    "mixed 5:5": "#00b894",
+    "mixed 7:3": "#00735c",
+}
+MARKERS = {"no_altruism": "o", "all_altruists": "s", "mixed 3:7": "^", "mixed 5:5": "^", "mixed 7:3": "^"}
+NAMES = {"no_altruism": "no（利他なし）", "all_altruists": "all（全員利他）",
+         "mixed 3:7": "mixed 3:7", "mixed 5:5": "mixed 5:5", "mixed 7:3": "mixed 7:3"}
+ACTIONS = {"rate_approach_food": "餌に近づく", "rate_approach_other": "他個体に近づく",
+           "rate_avoid_food": "餌を避ける", "rate_avoid_other": "他個体を避ける", "rate_random": "ランダム移動"}
+
+
+def setup_style() -> None:
+    names = {f.name for f in font_manager.fontManager.ttflist}
+    for cand in ("Noto Sans CJK JP", "Noto Sans CJK TC", "IPAexGothic", "IPAGothic"):
+        if cand in names:
+            matplotlib.rcParams["font.family"] = cand
+            break
+    matplotlib.rcParams.update({
+        "figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False,
+        "axes.grid": True, "grid.color": "#e6e6e6", "grid.linewidth": 0.6,
+        "axes.edgecolor": "#888888", "axes.labelcolor": "#191919", "xtick.color": "#666666",
+        "ytick.color": "#666666", "legend.frameon": False, "lines.linewidth": 2, "lines.markersize": 5,
+    })
+
+
+# --------------------------------------------------------------------------- 読み込み
+
+def ratio_label(k: int, n: int) -> str:
+    a = round(10 * k / n)
+    return f"mixed {a}:{10 - a}"
+
+
+def load_all(models=("no_altruism", "all_altruists", "mixed_altruists")) -> dict[str, Results]:
+    out = {}
+    for m in models:
+        try:
+            out[m] = load_results(f"{PREFIX}{m}_{BOARD}")
+        except FileNotFoundError:
+            print(f"（{m} の結果はまだありません）")
+    return out
+
+
+def labelled(r: Results, df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+    model = r.config["model"]
+    if model == "mixed_altruists":
+        n = int(r.config["world"]["initial_agents"])
+        k = r.runs.groupby("condition_id")["altruism.initial_altruists"].first()
+        df["label"] = df["condition_id"].map(lambda c: ratio_label(int(k[c]), n))
+    else:
+        df["label"] = model
+    dts = r.runs.groupby("condition_id")[DT].first()
+    df[DT] = df["condition_id"].map(dts)
+    return df
+
+
+def runs_table(res: dict[str, Results]) -> pd.DataFrame:
+    """全モデルの runs.csv（ラベル・寿命・世代交代の損失を足したもの）。"""
+    frames = []
+    for r in res.values():
+        d = labelled(r, r.runs)
+        d["lifespan"] = d["population_mean"] / d["births_mean"].where(d["births_mean"] > 0)
+        d["turnover_loss"] = d["clone_energy_lost_mean"] - d["death_energy_removed_mean"]
+        d["pop_lost_turnover"] = d["turnover_loss"] / LOSS
+        d["pop_lost_waste"] = d["food_overwritten_mean"] / LOSS
+        d["pop_ceiling"] = (d["food_added_mean"] + d["food_overwritten_mean"]) / LOSS
+        frames.append(d)
+    return pd.concat(frames, ignore_index=True)
+
+
+def spatial_table(res: dict[str, Results]) -> pd.DataFrame:
+    """試行ごとの評価区間の空間指標（maps から計算。analysis/cache/ に保存して再利用する）。"""
+    CACHE.mkdir(exist_ok=True)
+    frames = []
+    for r in res.values():
+        f = CACHE / f"spatial_{r.path.parent.name}_{r.path.name}.csv"
+        if f.exists():
+            d = pd.read_csv(f)
+        else:
+            d = run_level_spatial(r)
+            d.to_csv(f, index=False)
+        frames.append(labelled(r, d[[c for c in d.columns if c != "label"]]))
+    return pd.concat(frames, ignore_index=True)
+
+
+def window_series(res: dict[str, Results], width: int = 100_000) -> pd.DataFrame:
+    """100k ステップ区間ごとの試行平均（人口・寿命・行動の割合）。収束の確認用。"""
+    rows = []
+    for r in res.values():
+        ts = labelled(r, r.timeseries)
+        ts["win"] = ((ts["step"] - 1) // width + 1) * width
+        g = ts[ts["step"] > 1].groupby(["label", DT, "run_id", "win"])
+        m = g[["population", "births", "rate_avoid_other", "rate_approach_food"]].mean()
+        m["lifespan"] = m["population"] / m["births"].where(m["births"] > 0)
+        rows.append(m.reset_index())
+    return pd.concat(rows, ignore_index=True)
+
+
+def sweeps(res: dict[str, Results]) -> pd.DataFrame:
+    frames = []
+    for r in res.values():
+        frames.append(labelled(r, sweep_table(r)))
+    return pd.concat(frames, ignore_index=True)
+
+
+def mixed_final(res: dict[str, Results]) -> pd.DataFrame:
+    """mixed の各試行の、最後の記録での利他個体の割合（全滅した試行は NaN）。"""
+    if "mixed_altruists" not in res:
+        return pd.DataFrame()
+    r = res["mixed_altruists"]
+    ts = labelled(r, r.timeseries)
+    last = ts.sort_values("step").groupby(["condition_id", "run_id"]).tail(1)
+    last = last.assign(alt_share=last["alt_population"] / last["population"].where(last["population"] > 0))
+    n = int(r.config["world"]["initial_agents"])
+    k = r.runs.groupby("condition_id")["altruism.initial_altruists"].first()
+    last["initial_share"] = last["condition_id"].map(lambda c: k[c] / n)
+    return last[["label", DT, "condition_id", "run_id", "step", "population", "alt_population",
+                 "alt_share", "initial_share"]]
+
+
+# --------------------------------------------------------------------------- 集計・検定
+
+def summarize(df: pd.DataFrame, cols: list[str], alive_only: bool = True) -> pd.DataFrame:
+    """ラベル × 死亡閾値ごとの平均と 95% 信頼区間の半幅（全滅した試行は除く）。"""
+    d = df[~df["is_extinct"].astype(bool)] if alive_only and "is_extinct" in df else df
+    out = []
+    for (lab, dt), g in d.groupby(["label", DT]):
+        row = {"label": lab, DT: dt, "n": len(g)}
+        for c in cols:
+            v = g[c].dropna()
+            row[c] = v.mean()
+            row[c + "_ci"] = 1.96 * v.std(ddof=1) / math.sqrt(len(v)) if len(v) > 1 else np.nan
+        out.append(row)
+    return pd.DataFrame(out)
+
+
+def compare(df: pd.DataFrame, col: str, a: str = "no_altruism", b: str = "all_altruists") -> pd.DataFrame:
+    """死亡閾値ごとの a と b の平均と Mann-Whitney U 検定（全滅した試行は除く）。"""
+    d = df[~df["is_extinct"].astype(bool)] if "is_extinct" in df else df
+    rows = []
+    for dt, g in d.groupby(DT):
+        x = g.loc[g["label"] == a, col].dropna()
+        y = g.loc[g["label"] == b, col].dropna()
+        p = mannwhitneyu(x, y).pvalue if len(x) > 1 and len(y) > 1 else np.nan
+        rows.append({DT: dt, a: x.mean(), b: y.mean(), "p": p})
+    return pd.DataFrame(rows).set_index(DT)
+
+
+def fixation_table(mf: pd.DataFrame) -> pd.DataFrame:
+    """mixed: 利他が全体を占めた試行の割合と、中立（= 初期割合）からのずれの二項検定。"""
+    rows = []
+    for (lab, dt), g in mf.groupby(["label", DT]):
+        alive = g.dropna(subset=["alt_share"])
+        fixed_alt = int((alive["alt_share"] == 1).sum())
+        fixed_non = int((alive["alt_share"] == 0).sum())
+        p0 = float(g["initial_share"].iloc[0])
+        decided = fixed_alt + fixed_non
+        p = binomtest(fixed_alt, decided, p0).pvalue if decided else np.nan
+        rows.append({"label": lab, DT: dt, "initial_share": p0, "runs": len(g), "extinct": len(g) - len(alive),
+                     "alt_fixed": fixed_alt, "non_fixed": fixed_non, "not_fixed": len(alive) - decided,
+                     "alt_share_mean": alive["alt_share"].mean(),
+                     "alt_fixed_frac": fixed_alt / decided if decided else np.nan, "p_vs_neutral": p})
+    return pd.DataFrame(rows)
+
+
+# --------------------------------------------------------------------------- 作図
+
+def _order(labels):
+    return [k for k in COLORS if k in set(labels)]
+
+
+def two_axes(nrows: int = 1, height: float = 3.0, sharey: bool = True):
+    """左: 死亡閾値 -125〜-5（粗い刻み）、右: -5〜-0.5（細かい刻み）。"""
+    fig, axes = plt.subplots(nrows, 2, figsize=(10, height * nrows), squeeze=False, sharey="row" if sharey else False,
+                             gridspec_kw={"width_ratios": [1.6, 1]})
+    for ax in axes[-1]:
+        ax.set_xlabel("死亡閾値")
+    return fig, axes
+
+
+def plot_metric(axes_row, summ: pd.DataFrame, col: str, ylabel: str, labels=None, ci: bool = True):
+    labels = _order(summ["label"]) if labels is None else labels
+    for lab in labels:
+        s = summ[summ["label"] == lab].sort_values(DT)
+        for ax, mask in ((axes_row[0], s[DT] <= -5), (axes_row[1], s[DT] >= -5)):
+            e = s[mask]
+            ax.errorbar(e[DT], e[col], yerr=e[col + "_ci"] if ci and col + "_ci" in e else None,
+                        color=COLORS[lab], marker=MARKERS[lab], label=NAMES[lab], capsize=2,
+                        ls="--" if lab.startswith("mixed") else "-")
+    axes_row[0].set_ylabel(ylabel)
+
+
+def legend(fig, axes):
+    h, l = axes.flat[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="upper center", ncol=len(l), bbox_to_anchor=(0.5, 1.02))
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+
+
+def plot_convergence(ws: pd.DataFrame, dts=(-125, -25, -5, -0.5), eval_start: int = 900_000):
+    cols = [("population", "人口"), ("lifespan", "寿命（人口÷出生数）"), ("rate_avoid_other", "他個体を避ける割合")]
+    fig, axes = plt.subplots(len(cols), len(dts), figsize=(3 * len(dts), 2.4 * len(cols)), squeeze=False,
+                             sharex=True, sharey="row")
+    m = ws.groupby(["label", DT, "win"])[[c for c, _ in cols]].mean().reset_index()
+    for j, dt in enumerate(dts):
+        for i, (c, name) in enumerate(cols):
+            ax = axes[i, j]
+            for lab in _order(m["label"]):
+                e = m[(m["label"] == lab) & (m[DT] == dt)]
+                ax.plot(e["win"] / 1e3, e[c], color=COLORS[lab], label=NAMES[lab], marker=MARKERS[lab], ms=3)
+            ax.axvspan(eval_start / 1e3, 1000, color="#f0f0f0", zorder=0)
+            if i == 0:
+                ax.set_title(f"死亡閾値 {dt:g}")
+            if j == 0:
+                ax.set_ylabel(name)
+            if c == "lifespan":
+                ax.set_yscale("log")
+    for ax in axes[-1]:
+        ax.set_xlabel("ステップ（千、10 万区間の終わり）")
+    legend(fig, axes)
+    return fig
+
+
+def plot_budget(rt: pd.DataFrame, labels=None):
+    s = summarize(rt, ["population_mean", "pop_ceiling", "pop_lost_turnover", "pop_lost_waste"])
+    fig, axes = two_axes(2, 3.0)
+    plot_metric(axes[0], s, "pop_lost_turnover", "世代交代で失う分\n（人口換算）", labels)
+    plot_metric(axes[1], s, "pop_lost_waste", "餌の無駄で失う分\n（人口換算）", labels)
+    legend(fig, axes)
+    return fig
+
+
+def plot_density_maps(res: dict[str, Results], dt: float, run_id: int = 0):
+    """死亡閾値 dt・試行 run_id の最後の記録の人口（9 近傍の個体数）と餌（食べる前）のマップ。"""
+    models = [m for m in ("no_altruism", "all_altruists") if m in res]
+    fig, axes = plt.subplots(2, len(models), figsize=(3.4 * len(models), 6.4), squeeze=False)
+    for j, m in enumerate(models):
+        r = res[m]
+        cid = int(r.runs.loc[r.runs[DT] == dt, "condition_id"].iloc[0])
+        mp = load_maps(r, cid, run_id)
+        t = len(mp.steps) - 1
+        for i, (arr, name, cmap) in enumerate(((mp.pop_sum[t], "人口（9 近傍の個体数）", "Blues"),
+                                                (mp.food_pre_sum[t], "餌（9 近傍、食べる前）", "Greens"))):
+            im = axes[i, j].imshow(arr, cmap=cmap, vmin=0)
+            axes[i, j].set_xticks([]); axes[i, j].set_yticks([]); axes[i, j].grid(False)
+            axes[i, j].set_title(f"{NAMES[m]}\n{name}" if i == 0 else name, fontsize=9)
+            fig.colorbar(im, ax=axes[i, j], fraction=0.046)
+    fig.suptitle(f"死亡閾値 {dt:g}、試行 {run_id}、ステップ {int(mp.steps[t]):,}")
+    fig.tight_layout()
+    return fig

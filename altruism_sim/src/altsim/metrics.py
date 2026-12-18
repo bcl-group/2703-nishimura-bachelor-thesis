@@ -14,7 +14,10 @@
   エネルギー収支（1 ステップあたりの平均。集団全体）:
     food_eaten_mean           食べた餌のエネルギー
     food_added_mean           発生で実際に増えた餌の量（food_overwritten_mean は上書きで無駄になった量）
-    food_eaten_share_mean     評価区間の food_eaten の合計 / food_added の合計（供給された餌のうち食べられた割合）
+    food_wasted_share_mean    【採餌の指標】 food_overwritten の合計 / (food_added + food_overwritten) の合計。
+                              発生した餌（発生セル数 × 耐久値）のうち、食べられる前に次の餌で上書きされて無駄になった割合
+    food_eaten_share_mean     （使わない）food_eaten の合計 / food_added の合計。食べ残しはいずれ上書きされて food_added から
+                              外れるので、定義上ほぼ 1 になり採餌の比較には使えない。古い結果との互換のために残す
     births_mean               出生数
     clone_energy_lost_mean    分裂（reset）で捨てられたエネルギー
     death_energy_removed_mean 死亡とともに消えた負のエネルギーの絶対値（集団全体の E を増やす）
@@ -82,6 +85,12 @@ def neighborhood_sum(grid: np.ndarray) -> np.ndarray:
         for dy in shifts:
             out += np.roll(grid, (dx, dy), axis=(0, 1))
     return out
+
+
+def wasted_share(food_added: float, food_overwritten: float) -> float:
+    """発生した餌のうち、食べられる前に上書きされて無駄になった割合（平均どうしの比 = 合計どうしの比）。"""
+    total = food_added + food_overwritten
+    return food_overwritten / total if total and not math.isnan(total) else math.nan
 
 
 BUDGET = ["food_eaten", "food_added", "food_overwritten", "births", "clone_energy_lost", "death_energy_removed"]
@@ -269,4 +278,5 @@ class Recorder:
             out[f"{k}_mean"] = math.nan if extinct or k not in self.acc else self.acc[k].result()[0]
         fa = out["food_added_mean"]
         out["food_eaten_share_mean"] = out["food_eaten_mean"] / fa if fa and not math.isnan(fa) else math.nan
+        out["food_wasted_share_mean"] = wasted_share(fa, out["food_overwritten_mean"])
         return out

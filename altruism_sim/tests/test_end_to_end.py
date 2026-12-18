@@ -32,7 +32,7 @@ def test_run_experiment_writes_standard_files(tmp_path):
     assert set(r.timeseries["step"]) <= {1, 100, 200, 300}
     assert r.timeseries.groupby(["condition_id", "run_id"])["step"].min().eq(1).all()
     assert {"intent_rate", "alt_intent_rate", "w_move0_food_m1", "w_move0_food_p1"} <= set(r.timeseries.columns)
-    assert {"intent_rate_mean", "eat_rate_mean", "neighbor_rate_mean", "food_eaten_mean", "food_eaten_share_mean",
+    assert {"intent_rate_mean", "eat_rate_mean", "neighbor_rate_mean", "food_eaten_mean", "food_eaten_share_mean", "food_wasted_share_mean",
             "births_mean", "clone_energy_lost_mean", "death_energy_removed_mean"} <= set(runs.columns)
     assert {"eat_rate", "neighbor_rate", "alt_eat_rate"} <= set(r.timeseries.columns)
 

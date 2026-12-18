@@ -104,7 +104,7 @@ def sweep_table(r: Results, **kw) -> pd.DataFrame:
     return r.runs.merge(sw, on=["condition_id", "run_id"], how="left")
 
 
-TS_COLS = ["population", "neighbor_rate", "eat_rate", "food_eaten", "food_added", "births",
+TS_COLS = ["population", "neighbor_rate", "eat_rate", "food_eaten", "food_added", "food_overwritten", "births",
            "altruism_rate", "intent_rate", "rate_avoid_other", "rate_random", "rate_approach_food", "rate_approach_other"]
 
 

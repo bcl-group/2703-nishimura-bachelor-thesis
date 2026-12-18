@@ -118,7 +118,7 @@ pip install -e ".[analysis]" && python analysis/neutral_comparison.py    # 中�
    → `analysis/death_threshold_comparison.py`
 2. **なぜ有利か**（同じ結果を使う）: まずエネルギー収支で分ける。平衡では
    個体数 × loss ≈ 食べた餌 − 分裂で捨てたエネルギー + 死亡で消えた負のエネルギー なので、
-   人口の差は「餌を多く食べた（`food_eaten_share`）」か「長生きで世代交代が少ない（`births`, `clone_energy_lost`）」に分けられる
+   人口の差は「餌を無駄にしなかった（`food_wasted_share` = 上書きで無駄になった餌の割合）」か「長生きで世代交代が少ない（`births`, `clone_energy_lost`）」に分けられる
    （`dt_budget_board*.png`）。`eat_rate`（1 個体あたり）は平衡でほぼ 供給量/個体数 になるので、採餌の上手さの比較には使わない。
    次に、群れの度合い `neighbor_rate`、
    密度マップから計算する人口の偏り（主な指標は `pop_vmr` = 9 近傍個体数の 分散÷平均、ランダム配置で約 1。
@@ -142,6 +142,13 @@ pip install -e ".[analysis]" && python analysis/neutral_comparison.py    # 中�
 
 中立条件では、`ever_gave`（観測 `other_ever_gave` の元）は量を問わず「相手が居て譲渡の行為をした」で立つ。
 そのため partner_obs でも、観測できる情報は譲渡ありの条件と同じになる。
+
+### 本番（10×10）の結果と解説のノートブック
+
+- 本番: `final_dt_{no_altruism,all_altruists,mixed_altruists}_10.yaml`。総ステップ数は確認実験（`conv_*_10.yaml`）から `analysis/convergence_check.py` の規則で決め、`scripts/run_final_dt.sh` が実行する（2026-12-17 の結果は 100 万、評価は最後の 10 万）
+- 解析スクリプトは `--prefix thesis_final_dt_ --boards 10` で本番の結果を読む
+- 図・解説・考察は `analysis/thesis_results.ipynb`（作図と集計の関数は `analysis/thesis_nb.py`。空間指標は `analysis/cache/` に保存して再利用）。
+  開くには `.venv/bin/jupyter notebook analysis/thesis_results.ipynb`
 
 ## モデル一覧（元にした旧バージョン）
 
