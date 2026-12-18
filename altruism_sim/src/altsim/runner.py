@@ -143,6 +143,9 @@ def summarize(runs: pd.DataFrame, sweep_keys: list[str]) -> pd.DataFrame:
 
 
 def git_commit() -> str | None:
+    # リモート実行（scripts/remote/）ではコピー先に .git が無いので、投入時のコミットを環境変数で受け取る
+    if os.environ.get("ALTSIM_GIT_COMMIT"):
+        return os.environ["ALTSIM_GIT_COMMIT"]
     try:
         return subprocess.run(["git", "rev-parse", "HEAD"], cwd=PACKAGE_ROOT, capture_output=True,
                               text=True, check=True).stdout.strip()
@@ -151,6 +154,8 @@ def git_commit() -> str | None:
 
 
 def git_dirty() -> bool | None:
+    if os.environ.get("ALTSIM_GIT_DIRTY") in ("true", "false"):
+        return os.environ["ALTSIM_GIT_DIRTY"] == "true"
     try:
         out = subprocess.run(["git", "status", "--porcelain", "--", "."], cwd=PACKAGE_ROOT,
                              capture_output=True, text=True, check=True).stdout
