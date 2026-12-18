@@ -29,7 +29,7 @@ done
 [ $found = 1 ] || echo "（なし）"
 EOF
   echo "== 最近 NFS に保存されたジョブのログ（$LOGS）"
-  ls -t "$LOGS"/*_*.log 2>/dev/null | head -5 | while read -r f; do
+  ls -t "$LOGS"/[0-9]*_*.log 2>/dev/null | head -5 | while read -r f; do
     echo "$(basename "$f" .log)  $(grep 'status:' "$f" | tail -1 | sed 's/.*status: //')"
   done
   exit 0

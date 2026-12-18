@@ -39,6 +39,7 @@ export PYTHONPATH="$JOBDIR/code/src"          # NFS の .venv に入っている
 export ALTSIM_GIT_COMMIT="$COMMIT" ALTSIM_GIT_DIRTY=false PY
 "$PY" -c "import altsim, sys; assert altsim.__file__.startswith('$JOBDIR/code/src'), altsim.__file__" \
   || { set_status "FAILED: altsim がローカルのコピーから読まれていません"; save_log_to_nfs; exit 1; }
+say "niceness of the command: $(nice -n 19 nice)"
 nice -n 19 bash -c "$CMD" 2>&1 | tee -a "$LOG"
 RC=${PIPESTATUS[0]}
 say "command finished with exit code $RC"
