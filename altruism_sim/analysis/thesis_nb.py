@@ -34,10 +34,16 @@ COLORS = {
     "mixed 3:7": "#7fdcc8",
     "mixed 5:5": "#00b894",
     "mixed 7:3": "#00735c",
+    # mixed の試行を、最後に残った型で分けたもの（no / all とは別の図で使う）
+    "alt_won": "#6a4ce2",
+    "non_won": "#00b894",
 }
-MARKERS = {"no_altruism": "o", "all_altruists": "s", "mixed 3:7": "^", "mixed 5:5": "^", "mixed 7:3": "^"}
+MARKERS = {"no_altruism": "o", "all_altruists": "s", "mixed 3:7": "^", "mixed 5:5": "^", "mixed 7:3": "^",
+           "alt_won": "D", "non_won": "v"}
 NAMES = {"no_altruism": "no（利他なし）", "all_altruists": "all（全員利他）",
-         "mixed 3:7": "mixed 3:7", "mixed 5:5": "mixed 5:5", "mixed 7:3": "mixed 7:3"}
+         "mixed 3:7": "mixed 3:7", "mixed 5:5": "mixed 5:5", "mixed 7:3": "mixed 7:3",
+         "alt_won": "mixed で利他が残った試行", "non_won": "mixed で利己が残った試行"}
+NO_ALL = ["no_altruism", "all_altruists"]
 ACTIONS = {"rate_approach_food": "餌に近づく", "rate_approach_other": "他個体に近づく",
            "rate_avoid_food": "餌を避ける", "rate_avoid_other": "他個体を避ける", "rate_random": "ランダム移動"}
 
@@ -310,3 +316,16 @@ def plot_mixed_timecourse(tc: pd.DataFrame, dts=(-45.0, -2.5), until: int = 50_0
     axes[0][0].set_ylabel("利他個体の割合\n（30 試行の平均）")
     legend(fig, axes)
     return fig
+
+
+def mixed_outcome_runs(rt: pd.DataFrame, mf: pd.DataFrame) -> pd.DataFrame:
+    """mixed の試行（3 つの比率をまとめる）を、最後に残った型で分けた表。label = alt_won / non_won。
+
+    全滅した試行は、最後に残った型が分からないので除く（数は extinct_by_threshold で別に数える）。
+    利他か利己への固定は最初の数万ステップで終わるので、評価区間の値はほぼ「その型だけの集団」の値になる。
+    """
+    m = rt[rt["label"].str.startswith("mixed")].merge(
+        mf[["label", DT, "run_id", "alt_share"]], on=["label", DT, "run_id"])
+    m = m.rename(columns={"label": "ratio"})
+    m["label"] = np.select([m["alt_share"] == 1, m["alt_share"] == 0], ["alt_won", "non_won"], "undecided")
+    return m
