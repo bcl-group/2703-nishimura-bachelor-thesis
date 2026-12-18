@@ -148,7 +148,7 @@ pip install -e ".[analysis]" && python analysis/neutral_comparison.py    # 中�
 - 本番: `final_dt_{no_altruism,all_altruists,mixed_altruists}_10.yaml`。総ステップ数は確認実験（`conv_*_10.yaml`）から `analysis/convergence_check.py` の規則で決め、`scripts/run_final_dt.sh` が実行する（2026-12-17 の結果は 100 万、評価は最後の 10 万）
 - 解析スクリプトは `--prefix thesis_final_dt_ --boards 10` で本番の結果を読む
 - 図・解説・考察は `analysis/thesis_results.ipynb`（作図と集計の関数は `analysis/thesis_nb.py`。空間指標は `analysis/cache/` に保存して再利用）。
-  開くには `.venv/bin/jupyter notebook analysis/thesis_results.ipynb`
+  開くには europa で `.venv-europa/bin/jupyter notebook analysis/thesis_results.ipynb`（計算機と作業用 PC の使い分けは CLAUDE.md）
 
 ## モデル一覧（元にした旧バージョン）
 

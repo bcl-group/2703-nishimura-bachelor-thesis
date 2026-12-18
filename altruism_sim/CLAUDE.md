@@ -16,9 +16,15 @@
 - ホーム `/home/hera/nishimura`（= `/mnt/nfs/hera/nishimura`）は NFS で、europa と susanoh で共有されている。
 - susanoh のローカルディスクの一時置き場は `/var/tmp/nishimura`。空きは約 170GB で、**30 日使われないファイルは自動削除される**。
 - susanoh には tmux がある。論理コアは 16。
-- Python 環境は NFS の `altruism_sim/.venv`（susanoh の Python 3.10 で作ったもの）。
-  - susanoh ではそのまま使える。
-  - europa の python3 は 3.12 なので、この `.venv` は europa では動かない。europa で解析するには、europa 用の環境が別に必要。
+- Python 環境は 2 つあり、どちらも NFS 上にある。
+  - `altruism_sim/.venv`: susanoh 用（Python 3.10）。計算はこれで動かす（`scripts/remote/` が使う）。
+  - `altruism_sim/.venv-europa`: europa 用（Python 3.12、uv で作成）。解析・ノートブック・テストに使う。
+    - パッケージの版は susanoh と同じ（numpy 2.2.6, pandas 2.3.3, scipy 1.15.3, matplotlib 3.10.9）。
+    - europa には pip / ensurepip が無いので、入れ直すときは uv を使う:
+      `uv venv --python /usr/bin/python3 .venv-europa && VIRTUAL_ENV=$PWD/.venv-europa uv pip install -e ".[analysis,dev]"`
+- 役割分担: **susanoh は計算だけ**。それ以外（編集、git、解析、ノートブック、テスト）は europa で行う。
+  - 例: ノートブックは `.venv-europa/bin/jupyter notebook analysis/thesis_results.ipynb`
+  - 例: テストは `.venv-europa/bin/python -m pytest`（小さな計算なので europa でよい）
 
 ## 計算の流れ（scripts/remote/）
 
