@@ -280,3 +280,33 @@ def plot_density_maps(res: dict[str, Results], dt: float, run_id: int = 0):
     fig.suptitle(f"死亡閾値 {dt:g}、試行 {run_id}、ステップ {int(mp.steps[t]):,}")
     fig.tight_layout()
     return fig
+
+
+def mixed_timecourse(res: dict[str, Results]) -> pd.DataFrame:
+    """mixed の各試行の、記録ごとの利他個体の割合と、どちらかが全体を占めた（固定した）ステップ。"""
+    if "mixed_altruists" not in res:
+        return pd.DataFrame()
+    r = res["mixed_altruists"]
+    ts = labelled(r, r.timeseries)
+    ts = ts[ts["population"] > 0].copy()
+    ts["alt_share"] = ts["alt_population"] / ts["population"]
+    fixed = ts[(ts["alt_share"] == 0) | (ts["alt_share"] == 1)]
+    first = fixed.groupby(["label", DT, "run_id"])["step"].min().rename("fix_step")
+    return ts.join(first, on=["label", DT, "run_id"])
+
+
+def plot_mixed_timecourse(tc: pd.DataFrame, dts=(-45.0, -2.5), until: int = 50_000):
+    fig, axes = plt.subplots(1, len(dts), figsize=(4.6 * len(dts), 3.2), sharey=True, squeeze=False)
+    for ax, dt in zip(axes[0], dts):
+        e = tc[(tc[DT] == dt) & (tc["step"] <= until)]
+        m = e.groupby(["label", "step"])["alt_share"].mean().reset_index()
+        for lab in _order(m["label"]):
+            g = m[m["label"] == lab]
+            ax.plot(g["step"] / 1e3, g["alt_share"], color=COLORS[lab], label=NAMES[lab])
+            p0 = {"mixed 3:7": 0.3, "mixed 5:5": 0.5, "mixed 7:3": 0.7}[lab]
+            ax.axhline(p0, color=COLORS[lab], lw=1, ls=":")
+        ax.set_title(f"死亡閾値 {dt:g}")
+        ax.set_xlabel("ステップ（千）")
+    axes[0][0].set_ylabel("利他個体の割合\n（30 試行の平均）")
+    legend(fig, axes)
+    return fig
