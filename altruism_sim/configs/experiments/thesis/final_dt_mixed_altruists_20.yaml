@@ -1,0 +1,17 @@
+# 卒論本番（2026-12-17 決定）: mixed_altruists の死亡閾値スイープ、盤面 20x20・初期 80 体（10x10 と同じ密度）、30 試行
+# 20x20 は中間発表（12/21）以降の議論用（2026-12-19 決定）。ステップ数・評価区間・閾値は 10x10 と同じ
+# 総ステップ数 100 万（10x10 の確認実験で決めた値）、評価区間は最後の 10 万ステップ
+experiment_name: thesis_final_dt_mixed_altruists_20
+model: mixed_altruists
+simulation:
+  total_steps: 1000000
+  eval_start_step: 900001
+  num_runs: 30
+  workers: 15
+  record_every: 1000
+  record_runs: all
+  record_maps: true
+world: {field_size: 20, initial_agents: 80}
+sweep:
+  energy.death_threshold: [-125, -105, -85, -65, -45, -25, -5, -4.5, -3.5, -2.5, -1.5, -0.5]
+  altruism.initial_altruists: [24, 40, 56]   # 利他:利己 = 3:7, 5:5, 7:3
