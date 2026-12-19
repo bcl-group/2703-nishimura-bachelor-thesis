@@ -446,3 +446,45 @@ def diag_outcomes(step_share: int = 5000) -> pd.DataFrame:
             share = (early["alt_population"] / early["population"]).iloc[0] if len(early) and early["population"].iloc[0] > 0 else np.nan
             rows.append({"variant": v, "条件": name, DT: last[DT], "run_id": run, "結果": o, "early_alt_share": share})
     return pd.DataFrame(rows)
+
+
+# --------------------------------------------------------------------------- 飢餓状態の行方（starv_*）
+
+def starvation_table() -> pd.DataFrame:
+    """starv_{no_altruism,all_altruists}_10 の試行ごとの表。全滅した試行は除く。
+
+    評価区間（10 万ステップ）の数を、個体 1 体・1 万ステップあたりに直した値も付ける（人口の違いをならすため）。
+    死亡 / 個体 = エピソード / 個体 × エピソードが死亡で終わる割合 と分解できる。
+    """
+    frames = []
+    for m in NO_ALL:
+        r = load_results(f"starv_{m}_10")
+        d = r.runs.copy()
+        d["label"] = m
+        frames.append(d)
+    d = pd.concat(frames, ignore_index=True)
+    d = d[~d["is_extinct"].astype(bool)].copy()
+    steps = d["steps_done"] - (int(load_results("starv_no_altruism_10").config["simulation"]["eval_start_step"]) - 1)
+    agent_steps = d["population_mean"] * steps / 1e4      # 1 万個体ステップ単位
+    d["eps_per"] = d["starv_eps"] / agent_steps
+    d["birth_eps_per"] = d["starv_birth_eps"] / agent_steps
+    d["fall_eps_per"] = (d["starv_eps"] - d["starv_birth_eps"]) / agent_steps
+    d["deaths_per"] = d["starv_died"] / agent_steps
+    d["rescued_per"] = d["starv_rescued"] / agent_steps
+    d["p_death"] = d["starv_died"] / d["starv_eps"]
+    d["p_death_birth"] = d["starv_birth_died"] / d["starv_birth_eps"].where(d["starv_birth_eps"] > 0)
+    fall = d["starv_eps"] - d["starv_birth_eps"]
+    d["p_death_fall"] = (d["starv_died"] - d["starv_birth_died"]) / fall.where(fall > 0)
+    d["rescued_share"] = d["starv_rescued"] / d["starv_eps"]
+    d["recv_share"] = d["starv_recv_any"] / d["starv_eps"]
+    # 渡した量。transfer_given は 962dcde の後に追加したので、無い結果ではエピソード中に受け取った量で代える
+    # （all の譲渡は飢餓の相手にだけ行くので、評価区間の境目を除いて同じ量になる）
+    given = d["transfer_given_mean"] if "transfer_given_mean" in d else d["starv_recv_energy"] / steps
+    d["given_per_food"] = given / d["food_eaten_mean"]
+    d["lifespan"] = d["population_mean"] / d["births_mean"]
+    d["deaths_birth_per"] = d["starv_birth_died"] / agent_steps       # 生まれてから一度も飢餓を抜けずに死んだ
+    d["deaths_fall_per"] = (d["starv_died"] - d["starv_birth_died"]) / agent_steps
+    if "starv_life_rescued" in d:
+        d["life_rescued_per"] = d["starv_life_rescued"] / agent_steps
+        d["life_rescued_share"] = d["starv_life_rescued"] / d["starv_life_cloned"].where(d["starv_life_cloned"] > 0)
+    return d
