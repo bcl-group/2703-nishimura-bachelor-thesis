@@ -414,3 +414,35 @@ def top_give_rules(r: Results, dt: float, amount: float = 1.0, giving_only: bool
         out[GIVE_OBS.get(o, o)] = out["規則"].str[i].map({"-": -1, "0": 0, "+": 1})
     out.attrs["n_runs"] = len(runs)
     return out
+
+
+# --------------------------------------------------------------------------- 診断: 旧プロジェクトとの違い（diag_mixed_*）
+
+DIAG_VARIANTS = {
+    "parity_oldfood": "旧の決め方 × 旧の餌（旧プロジェクトと同じ）",
+    "parity_newfood": "旧の決め方 × 新の餌",
+    "step_oldfood": "新の決め方 × 旧の餌",
+    "step_newfood": "新の決め方 × 新の餌（本番と同じ）",
+}
+
+
+def diag_outcomes(step_share: int = 5000) -> pd.DataFrame:
+    """diag_mixed_* の各試行について、最後に残った型と、step_share ステップでの利他の割合。"""
+    rows = []
+    for v, name in DIAG_VARIANTS.items():
+        r = load_results(f"diag_mixed_{v}")
+        ts = r.timeseries.sort_values("step")
+        for (c, run), g in ts.groupby(["condition_id", "run_id"]):
+            last = g.iloc[-1]
+            if last["population"] == 0:
+                o = "全滅"
+            elif last["non_population"] == 0:
+                o = "利他が残った"
+            elif last["alt_population"] == 0:
+                o = "利己が残った"
+            else:
+                o = "共存したまま"
+            early = g[g["step"] == step_share]
+            share = (early["alt_population"] / early["population"]).iloc[0] if len(early) and early["population"].iloc[0] > 0 else np.nan
+            rows.append({"variant": v, "条件": name, DT: last[DT], "run_id": run, "結果": o, "early_alt_share": share})
+    return pd.DataFrame(rows)
