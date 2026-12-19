@@ -329,3 +329,88 @@ def mixed_outcome_runs(rt: pd.DataFrame, mf: pd.DataFrame) -> pd.DataFrame:
     m = m.rename(columns={"label": "ratio"})
     m["label"] = np.select([m["alt_share"] == 1, m["alt_share"] == 0], ["alt_won", "non_won"], "undecided")
     return m
+
+
+# --------------------------------------------------------------------------- 進化モデル（evolving / partner_obs）
+
+AMT = "transfer.amount"
+EVO_MODELS = {"evolving_altruism": "evo", "evolving_altruism_partner_obs": "obs"}
+COLORS.update({"evo_1": "#6a4ce2", "evo_0": "#9c9c9c", "obs_1": "#6a4ce2", "obs_0": "#9c9c9c",
+               "obs_givers": "#6a4ce2", "obs_nongivers": "#00b894"})
+MARKERS.update({"evo_1": "D", "evo_0": "o", "obs_1": "D", "obs_0": "o", "obs_givers": "D", "obs_nongivers": "v"})
+NAMES.update({"evo_1": "譲渡量 1", "evo_0": "譲渡量 0（中立）", "obs_1": "譲渡量 1", "obs_0": "譲渡量 0（中立）",
+              "obs_givers": "譲渡が残った試行", "obs_nongivers": "譲渡が消えた試行"})
+GIVE_OBS = {"food": "周囲の餌", "other": "周囲の他個体", "other_ever_gave": "相手が渡したことがある",
+            "self_starving": "自分が飢餓", "other_starving": "相手が飢餓"}
+GIVING_RUN = 0.02   # 評価区間の譲渡率がこれより大きい試行を「譲渡が残った試行」とする
+
+
+def load_evo() -> dict[str, Results]:
+    out = {}
+    for m in EVO_MODELS:
+        try:
+            out[m] = load_results(f"{PREFIX}{m}_{BOARD}")
+        except FileNotFoundError:
+            print(f"（{m} の結果はまだありません）")
+    return out
+
+
+def evo_runs_table(evo: dict[str, Results]) -> pd.DataFrame:
+    frames = []
+    for m, r in evo.items():
+        d = r.runs.copy()
+        d["model"] = m
+        d["label"] = [f"{EVO_MODELS[m]}_{int(a)}" for a in d[AMT]]
+        d["lifespan"] = d["population_mean"] / d["births_mean"].where(d["births_mean"] > 0)
+        frames.append(d)
+    return pd.concat(frames, ignore_index=True)
+
+
+def give_weights(r: Results, amount: float, dts=None) -> pd.DataFrame:
+    """最後の記録での、譲渡の重み（入力ごとに -1 / 0 / +1 の個体の割合）を、全滅しなかった試行で平均したもの。"""
+    ts = r.timeseries
+    last = ts.sort_values("step").groupby(["condition_id", "run_id"]).tail(1)
+    cond = r.runs.groupby("condition_id")[[DT, AMT]].first()
+    last = last.drop(columns=[c for c in (DT, AMT) if c in last]).join(cond, on="condition_id")
+    last = last[(last[AMT] == amount) & (last["population"] > 0)]
+    if dts is not None:
+        last = last[last[DT].isin(dts)]
+    rows = []
+    for obs, name in GIVE_OBS.items():
+        cols = [f"w_give_{obs}_{v}" for v in ("m1", "z", "p1")]
+        if cols[0] not in last:
+            continue
+        g = last.groupby(DT)[cols].mean()
+        g.columns = ["−1", "0", "+1"]
+        g["入力"] = name
+        rows.append(g.reset_index())
+    out = pd.concat(rows, ignore_index=True)
+    out["入力"] = pd.Categorical(out["入力"], categories=list(GIVE_OBS.values()), ordered=True)
+    return out.set_index(["入力", DT]).sort_index()
+
+
+def top_give_rules(r: Results, dt: float, amount: float = 1.0, giving_only: bool = True, top: int = 5) -> pd.DataFrame:
+    """最後の記録の遺伝子型から、譲渡の行（重み行列の最後の行）の組み合わせごとの個体の割合。
+
+    giving_only: 評価区間の譲渡率が GIVING_RUN より大きい試行だけを数える。
+    遺伝子型の文字列は重みを行順に並べたもので、-1/0/+1 を '-'/'0'/'+' で書く。最後の行が譲渡。
+    """
+    R = r.runs
+    obs = list(r.config["observations"])
+    cid = int(R[(R[DT] == dt) & (R[AMT] == amount)]["condition_id"].iloc[0])
+    runs = R[(R["condition_id"] == cid) & ~R["is_extinct"].astype(bool)]
+    if giving_only:
+        runs = runs[runs["altruism_rate_mean"] > GIVING_RUN]
+    counts: dict[str, int] = {}
+    for run in runs["run_id"]:
+        g = load_maps(r, cid, int(run)).genotypes
+        g = g[g["step"] == g["step"].max()]
+        for gt, c in zip(g["genotype"], g["count"]):
+            row = str(gt)[-len(obs):]
+            counts[row] = counts.get(row, 0) + int(c)
+    total = sum(counts.values())
+    out = pd.DataFrame([{"規則": k, "割合": v / total} for k, v in sorted(counts.items(), key=lambda kv: -kv[1])[:top]])
+    for i, o in enumerate(obs):
+        out[GIVE_OBS.get(o, o)] = out["規則"].str[i].map({"-": -1, "0": 0, "+": 1})
+    out.attrs["n_runs"] = len(runs)
+    return out
