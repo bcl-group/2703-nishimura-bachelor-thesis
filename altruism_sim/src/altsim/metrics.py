@@ -34,6 +34,10 @@
     starv_birth_eps / starv_birth_died  birth（0 で生まれた時点で飢餓）で始まったエピソードの数 / そのうち死亡した数
     （fall で始まったものは starv_eps − starv_birth_eps）
     死亡はすべて飢餓を通るので、starv_died は評価区間の死亡数 deaths と一致する
+    エピソードは譲渡で細切れになるので、救済は次の一生単位の数で見る:
+    starv_life_cloned         分裂で終わった一生の数（= 評価区間の出生数の合計）
+    starv_life_rescued        そのうち、譲渡がなければ途中で死んでいた数（救済された一生）
+    starv_life_recv_energy    終わった一生（死亡・分裂）で受け取った譲渡の合計
   death_age_mean/std, deaths  死亡した個体の年齢
   （trait のとき）alt_ / non_ で始まる同じ指標を利他集団・非利他集団に分けて出す
 
@@ -104,8 +108,10 @@ def wasted_share(food_added: float, food_overwritten: float) -> float:
     return food_overwritten / total if total and not math.isnan(total) else math.nan
 
 
-BUDGET = ["food_eaten", "food_added", "food_overwritten", "births", "clone_energy_lost", "death_energy_removed"]
-STARV = ["eps", "died", "recovered", "rescued", "recv_any", "recv_energy", "died_recv_any", "birth_eps", "birth_died"]
+BUDGET = ["food_eaten", "food_added", "food_overwritten", "births", "clone_energy_lost", "death_energy_removed",
+          "transfer_given"]
+STARV = ["eps", "died", "recovered", "rescued", "recv_any", "recv_energy", "died_recv_any", "birth_eps", "birth_died",
+         "life_cloned", "life_rescued", "life_recv_energy"]
 
 
 class Recorder:
@@ -211,6 +217,9 @@ class Recorder:
         c[f"{prefix}died_recv_any"] += int((recv_any & died).sum())
         c[f"{prefix}birth_eps"] += int((ended & info.starv_birth).sum())
         c[f"{prefix}birth_died"] += int((died & info.starv_birth).sum())
+        c[f"{prefix}life_cloned"] += int((info.cloned & m).sum())
+        c[f"{prefix}life_rescued"] += int((info.life_rescued & m).sum())
+        c[f"{prefix}life_recv_energy"] += float(info.life_recv[m].sum())
 
     def _record_sample(self, step: int, world: World, info: StepInfo) -> None:
         iv = self._interval

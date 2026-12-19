@@ -553,8 +553,42 @@ def test_every_death_ends_a_starvation_episode(model):
     assert row["starv_died"] == row["deaths"] > 0
     assert row["starv_eps"] == row["starv_died"] + row["starv_recovered"]
     assert row["starv_rescued"] <= row["starv_recovered"]
+    assert row["starv_life_rescued"] <= row["starv_life_cloned"]
     assert row["starv_died_recv_any"] <= row["starv_recv_any"] <= row["starv_eps"]
     if model == "no_altruism":
         assert row["starv_recv_any"] == 0 and row["starv_rescued"] == 0
     if model == "mixed_altruists":
         assert row["alt_starv_eps"] + row["non_starv_eps"] == row["starv_eps"]
+
+
+def test_transfer_given_is_reported():
+    from altsim.runner import run_single
+    from conftest import make_cfg
+    cfg = make_cfg("all_altruists", **{"energy.death_threshold": -2.0, "simulation.total_steps": 3000,
+                                       "simulation.eval_start_step": 1, "simulation.record_every": 1000})
+    row, ts, _, _ = run_single(cfg)
+    assert row["transfer_given_mean"] > 0 and "transfer_given" in ts[0]
+
+
+def test_life_rescue_spans_fragmented_episodes(quiet):
+    """B（飢餓）が A から 6 ステップもらって飢餓を抜ける。その後、B が分裂したときに、一生で見て
+    「譲渡がなければ死んでいた」と判定される（エピソードが途中で終わっていても）。"""
+    w = make_world("all_altruists", **quiet, **{"energy.death_threshold": -50.0, "world.field_size": 3,
+                                                "reproduction.mutation_rate": 0.0})
+    w.set_state(positions=[(0, 0), (1, 1)], energies=[50.0, -49.95], levels=[1, 1])
+    for _ in range(6):
+        info = w.step()
+    assert info.starv_recovered[1]                       # エピソードは回復で終わった
+    assert w.life_recv[1] == pytest.approx(6.0) and w.life_shadow_min[1] <= -50.0
+    w.energy[1] = 100.2                                  # 一生の記録はそのままで、分裂させる
+    info = w.step()
+    assert info.cloned.tolist() == [False, True]
+    assert info.life_rescued.tolist() == [False, True] and info.life_recv[1] == pytest.approx(6.0)
+    assert w.life_recv.tolist() == [0.0, 0.0, 0.0]       # 親子とも新しい一生
+
+
+def test_life_not_rescued_without_transfers(quiet):
+    w = make_world("no_altruism", **quiet, **{"energy.death_threshold": -50.0, "reproduction.mutation_rate": 0.0})
+    w.set_state(positions=[(2, 2)], energies=[100.2])
+    info = w.step()
+    assert info.cloned.tolist() == [True] and info.life_rescued.tolist() == [False] and info.life_recv.tolist() == [0.0]
