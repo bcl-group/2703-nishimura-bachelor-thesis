@@ -482,3 +482,79 @@ def test_add_generations_and_censored_rate():
     r = sweep_rate(g)            # from_start（試行 1）を除く: 2 回 / (10 + 33.33 + 20) 世代
     assert r["n_events"] == 2 and r["sweep_rate_per_gen"] == pytest.approx(2 / (10 + 1_000_000 / 30000 + 20))
     assert r["rate_lo"] < r["sweep_rate_per_gen"] < r["rate_hi"]
+
+
+# --------------------------------------------------------------------------- 飢餓エピソード
+
+def test_starvation_episode_ends_in_death(quiet):
+    w = make_world("no_altruism", **quiet, **{"energy.death_threshold": -50.0})
+    w.set_state(positions=[(2, 2)], energies=[-49.95])     # 飢餓（<= -45）で始まる。fall 扱い
+    assert w.ep_on.tolist() == [True] and w.ep_birth.tolist() == [False]
+    info = w.step()
+    assert info.died.tolist() == [True]
+    assert info.starv_died.tolist() == [True] and info.starv_recovered.tolist() == [False]
+    assert info.starv_birth.tolist() == [False] and info.starv_recv.tolist() == [0.0]
+
+
+def test_starvation_episode_rescued_by_transfer(quiet):
+    """3x3 盤面なので 2 体は常に近傍。A（飢餓でない）が毎ステップ B（飢餓）に 1 渡す。
+    B: E = -49.95 + 0.9k、影のエネルギー = -49.95 - 0.1k は k=1 で死亡閾値 -50 を下回る -> 救済。"""
+    w = make_world("all_altruists", **quiet, **{"energy.death_threshold": -50.0, "world.field_size": 3})
+    w.set_state(positions=[(0, 0), (1, 1)], energies=[50.0, -49.95], levels=[1, 1])
+    for k in range(1, 7):
+        info = w.step()
+        assert not info.died.any()
+        if k < 6:
+            assert w.ep_on.tolist() == [False, True]
+            assert not info.starv_recovered.any()
+    assert info.starv_recovered.tolist() == [False, True]
+    assert info.starv_rescued.tolist() == [False, True]
+    assert info.starv_recv[1] == pytest.approx(6.0)
+    assert w.ep_on.tolist() == [False, False]
+
+
+def test_recovery_by_food_is_not_rescue(quiet):
+    w = make_world("no_altruism", **quiet, **{"energy.death_threshold": -50.0, "world.field_size": 3,
+                                              "food.reward": 10.0})
+    food = np.full((3, 3), 5)
+    w.set_state(positions=[(1, 1)], energies=[-46.0], food=food)
+    info = w.step()                                      # どこへ動いても餌がある: -46 - 0.1 + 10 > -45
+    assert info.starv_recovered.tolist() == [True] and info.starv_rescued.tolist() == [False]
+
+
+def test_birth_episodes_after_clone(quiet):
+    """死亡閾値 -0.5 では飢餓 = E <= 4.5 なので、分裂で 0 になった親子はすぐ飢餓（birth）。"""
+    w = make_world("no_altruism", **quiet, **{"energy.death_threshold": -0.5, "reproduction.mutation_rate": 0.0})
+    w.set_state(positions=[(2, 2)], energies=[100.2])
+    assert w.ep_on.tolist() == [False]
+    info = w.step()
+    assert info.cloned.tolist() == [True] and not info.starv_died.any()
+    assert w.ep_on.tolist() == [True, True] and w.ep_birth.tolist() == [True, True]
+    for _ in range(5):
+        info = w.step()
+    assert info.died.tolist() == [True, True]            # 0 から 5 ステップで -0.5 に達して死亡
+    assert info.starv_died.tolist() == [True, True] and info.starv_birth.tolist() == [True, True]
+
+
+def test_birth_episodes_at_start():
+    w = make_world("no_altruism", populate=True, **{"energy.death_threshold": -0.5})
+    assert w.ep_on.all() and w.ep_birth.all()
+    w = make_world("no_altruism", populate=True, **{"energy.death_threshold": -50.0})
+    assert not w.ep_on.any()
+
+
+@pytest.mark.parametrize("model", ["no_altruism", "all_altruists", "mixed_altruists", "evolving_altruism"])
+def test_every_death_ends_a_starvation_episode(model):
+    from altsim.runner import run_single
+    from conftest import make_cfg
+    cfg = make_cfg(model, **{"energy.death_threshold": -2.0, "simulation.total_steps": 6000,
+                             "simulation.eval_start_step": 1, "simulation.record_every": 0})
+    row = run_single(cfg)[0]
+    assert row["starv_died"] == row["deaths"] > 0
+    assert row["starv_eps"] == row["starv_died"] + row["starv_recovered"]
+    assert row["starv_rescued"] <= row["starv_recovered"]
+    assert row["starv_died_recv_any"] <= row["starv_recv_any"] <= row["starv_eps"]
+    if model == "no_altruism":
+        assert row["starv_recv_any"] == 0 and row["starv_rescued"] == 0
+    if model == "mixed_altruists":
+        assert row["alt_starv_eps"] + row["non_starv_eps"] == row["starv_eps"]

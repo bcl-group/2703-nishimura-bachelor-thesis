@@ -15,6 +15,15 @@
   8. エネルギー更新: E = E0 - 消費 - 譲渡 + 受取 + 餌 - 攻撃、年齢 +1
   9. 死亡（E <= death_threshold）→ 分裂（E >= clone_threshold）
  10. 餌を減らす →（捕食者あり）捕食者の消滅・発生 → 餌の発生
+
+飢餓エピソード（集計用。行動には影響しない）:
+  個体のエネルギーが「飢餓」（E <= death_threshold + life_left）に入ってから、死亡するか、飢餓を抜ける（回復）までを
+  1 回のエピソードとして追う。始まり方は 2 種類:
+    fall  : 飢餓でない状態から下がって入った
+    birth : エネルギー 0 で生まれた（または分裂で 0 に戻った）時点ですでに飢餓だった（死亡閾値 > -5 のとき）
+  エピソード中に受け取った譲渡の量と、「受け取った分を引いたエネルギー」（影のエネルギー）の最小値を記録する。
+  回復したエピソードのうち、影のエネルギーが一度でも死亡閾値以下になったもの = 譲渡がなければ死んでいた（救済）。
+  （譲渡を受けなかった場合の行動の変化は考えない、単純な見積もり）
 """
 from __future__ import annotations
 
@@ -58,6 +67,12 @@ class StepInfo:
     food_overwritten: int = 0   # 発生が既存の餌に重なって無駄になった量
     clone_energy_lost: float = 0.0     # 分裂（reset）で捨てられたエネルギー
     death_energy_removed: float = 0.0  # 死亡個体とともに消えた負のエネルギーの絶対値（集団全体の E はその分増える）
+    # 飢餓エピソードの終わり（配列はステップ開始時の個体番号順。終わっていない個体は False / 0）
+    starv_died: np.ndarray | None = None       # bool, このステップでエピソードが死亡で終わった
+    starv_recovered: np.ndarray | None = None  # bool, このステップでエピソードが回復で終わった
+    starv_recv: np.ndarray | None = None       # エピソード中に受け取った譲渡の合計
+    starv_rescued: np.ndarray | None = None    # bool, 回復で終わり、譲渡がなければ死んでいた（影のエネルギー <= 死亡閾値）
+    starv_birth: np.ndarray | None = None      # bool, エピソードが birth で始まった（False は fall）
 
 
 def neighbor_cell_table(size: int) -> list[list[list[tuple[int, int]]]]:
@@ -115,6 +130,11 @@ class World:
         self.level = np.zeros(0, dtype=np.int64)
         self.ever_gave = np.zeros(0, dtype=bool)   # 生まれてから一度でも譲渡したか
         self.weights = np.zeros((0, *self.weight_shape), dtype=np.int64)
+        # 飢餓エピソードの状態（集計用）
+        self.ep_on = np.zeros(0, dtype=bool)        # エピソード中か
+        self.ep_birth = np.zeros(0, dtype=bool)     # birth で始まったか
+        self.ep_recv = np.zeros(0, dtype=float)     # エピソード中に受け取った譲渡の合計
+        self.ep_shadow_min = np.zeros(0, dtype=float)  # min(E - ep_recv)
 
         self.food = np.zeros((self.size, self.size), dtype=np.int64)
         self.predators = np.zeros((self.size, self.size), dtype=bool)
@@ -143,9 +163,17 @@ class World:
             levels = np.array([1] * k + [0] * (n - k), dtype=np.int64)
             self.rng.np.shuffle(levels)
             self.level = levels
+        self._reset_episodes(birth=True)
         self.spawn_food(float(self.cfg["food"]["initial_prob"]))
         if self.predators_enabled:
             self.spawn_predators(float(self.pred_cfg["initial_prob"]))
+
+    def _reset_episodes(self, *, birth: bool) -> None:
+        """今のエネルギーから飢餓エピソードの状態を作り直す（初期化用）。"""
+        self.ep_on = self.energy <= self.starvation_threshold
+        self.ep_birth = self.ep_on & birth
+        self.ep_recv = np.zeros(len(self.energy))
+        self.ep_shadow_min = self.energy.copy()
 
     def set_state(self, *, positions, energies=None, weights=None, levels=None, ages=None,
                   ever_gave=None, food=None, predators=None) -> None:
@@ -166,6 +194,7 @@ class World:
         if predators is not None:
             self.predators = np.asarray(predators, dtype=bool).copy()
             self.predator_empty = np.zeros((self.size, self.size), dtype=np.int64)
+        self._reset_episodes(birth=False)
 
     # ------------------------------------------------------------------
     # 環境
@@ -353,6 +382,28 @@ class World:
             parent_energy[parents] = half
             child_energy = half
         child_weights = self._mutate(self.weights[parents])
+
+        # 飢餓エピソードの更新（集計用）
+        starve_after = energy_after <= self.starvation_threshold
+        in_ep = self.ep_on
+        new_ep = ~in_ep & starve_after
+        active = in_ep | new_ep
+        ep_recv = np.where(in_ep, self.ep_recv + received, 0.0)
+        shadow = energy_after - ep_recv
+        ep_min = np.where(in_ep, np.minimum(self.ep_shadow_min, shadow), energy_after)
+        ep_birth = in_ep & self.ep_birth
+        st_died = active & died
+        st_rec = active & ~died & ~starve_after
+        next_on = active & ~st_died & ~st_rec
+        # 分裂した親は飢餓ではない（E >= clone_threshold）。分裂後のエネルギーが飢餓なら birth のエピソードを始める
+        next_birth = ep_birth.copy()
+        next_recv = np.where(next_on, ep_recv, 0.0)
+        next_min = ep_min.copy()
+        child_on = child_energy <= self.starvation_threshold
+        next_on[parents] = parent_energy[parents] <= self.starvation_threshold
+        next_birth[parents] = next_on[parents]
+        next_recv[parents] = 0.0
+        next_min[parents] = parent_energy[parents]
         # 子の利他レベル: trait は親から遺伝、gene は 0 から（まだ一度も行動していない）
         child_level = new_level[parents] if self.source == "trait" else np.zeros(len(parents), np.int64)
 
@@ -363,6 +414,10 @@ class World:
         # 子はまだ一度も譲渡していない
         self.ever_gave = np.concatenate([new_ever_gave[alive], np.zeros(len(parents), bool)])
         self.weights = np.concatenate([self.weights[alive], child_weights])
+        self.ep_on = np.concatenate([next_on[alive], child_on])
+        self.ep_birth = np.concatenate([next_birth[alive], child_on])
+        self.ep_recv = np.concatenate([next_recv[alive], np.zeros(len(parents))])
+        self.ep_shadow_min = np.concatenate([next_min[alive], child_energy])
 
         # 10. 餌と捕食者
         self.food = food0 - consumed
@@ -381,6 +436,8 @@ class World:
             food_added=food_added, food_overwritten=food_overwritten,
             clone_energy_lost=clone_energy_lost,
             death_energy_removed=float(-energy_after[died].sum()),
+            starv_died=st_died, starv_recovered=st_rec, starv_recv=np.where(st_died | st_rec, ep_recv, 0.0),
+            starv_rescued=st_rec & (ep_min <= self.death_threshold), starv_birth=(st_died | st_rec) & ep_birth,
         )
 
     def _mutate(self, weights: np.ndarray) -> np.ndarray:

@@ -23,6 +23,17 @@
     death_energy_removed_mean 死亡とともに消えた負のエネルギーの絶対値（集団全体の E を増やす）
     平衡では 個体数 × loss_per_step ≈ food_eaten − clone_energy_lost + death_energy_removed（− 捕食者の攻撃）
   rate_<action>_mean          各ステップの「その行動をした個体の割合」の平均
+  transfer_given_mean         1 ステップあたりに譲渡されたエネルギーの合計（エネルギー収支の列と同じ扱い）
+  飢餓エピソード（評価区間に終わったエピソードの数。model.py の説明を参照。全滅した試行でも全滅までの数を出す）:
+    starv_eps                 終わったエピソードの数（= starv_died + starv_recovered）
+    starv_died / starv_recovered  死亡で終わった数 / 回復で終わった数
+    starv_rescued             回復で終わったうち、譲渡がなければ死んでいた数（救済）
+    starv_recv_any            受け取った譲渡が 0 より大きかったエピソードの数
+    starv_recv_energy         エピソード中に受け取った譲渡の合計
+    starv_died_recv_any       死亡で終わったうち、譲渡を受け取っていた数
+    starv_birth_eps / starv_birth_died  birth（0 で生まれた時点で飢餓）で始まったエピソードの数 / そのうち死亡した数
+    （fall で始まったものは starv_eps − starv_birth_eps）
+    死亡はすべて飢餓を通るので、starv_died は評価区間の死亡数 deaths と一致する
   death_age_mean/std, deaths  死亡した個体の年齢
   （trait のとき）alt_ / non_ で始まる同じ指標を利他集団・非利他集団に分けて出す
 
@@ -94,6 +105,7 @@ def wasted_share(food_added: float, food_overwritten: float) -> float:
 
 
 BUDGET = ["food_eaten", "food_added", "food_overwritten", "births", "clone_energy_lost", "death_energy_removed"]
+STARV = ["eps", "died", "recovered", "rescued", "recv_any", "recv_energy", "died_recv_any", "birth_eps", "birth_died"]
 
 
 class Recorder:
@@ -114,6 +126,7 @@ class Recorder:
         self.timeseries: list[dict] = []
         self.genotypes: list[dict] = []
         self._interval = defaultdict(float)
+        self.starv: dict[str, float] = defaultdict(float)
         self.extinct_step: int | None = None
 
     # 集団 g（None は全体）に属する個体のマスク
@@ -150,6 +163,9 @@ class Recorder:
                 for a in dead.tolist():
                     self.acc[f"{prefix}death_age"].add(a)
 
+            if in_eval and info.starv_died is not None:
+                self._count_starvation(prefix, info, m)
+
             if self.record_every:
                 iv = self._interval
                 iv[f"{prefix}neighbors"] += neighbors
@@ -164,6 +180,7 @@ class Recorder:
             "food_eaten": float(info.food_gain.sum()), "food_added": info.food_added,
             "food_overwritten": info.food_overwritten, "births": int(info.cloned.sum()),
             "clone_energy_lost": info.clone_energy_lost, "death_energy_removed": info.death_energy_removed,
+            "transfer_given": float(info.given.sum()),
         }
         if in_eval:
             for k, v in budget.items():
@@ -178,6 +195,22 @@ class Recorder:
 
         if world.population == 0 and self.extinct_step is None:
             self.extinct_step = step
+
+    def _count_starvation(self, prefix: str, info: StepInfo, m: np.ndarray) -> None:
+        died = info.starv_died & m
+        rec = info.starv_recovered & m
+        ended = died | rec
+        recv_any = ended & (info.starv_recv > 0)
+        c = self.starv
+        c[f"{prefix}eps"] += int(ended.sum())
+        c[f"{prefix}died"] += int(died.sum())
+        c[f"{prefix}recovered"] += int(rec.sum())
+        c[f"{prefix}rescued"] += int((info.starv_rescued & m).sum())
+        c[f"{prefix}recv_any"] += int(recv_any.sum())
+        c[f"{prefix}recv_energy"] += float(info.starv_recv[ended].sum())
+        c[f"{prefix}died_recv_any"] += int((recv_any & died).sum())
+        c[f"{prefix}birth_eps"] += int((ended & info.starv_birth).sum())
+        c[f"{prefix}birth_died"] += int((died & info.starv_birth).sum())
 
     def _record_sample(self, step: int, world: World, info: StepInfo) -> None:
         iv = self._interval
@@ -274,6 +307,8 @@ class Recorder:
                     out[f"{key}_std"] = std
             if not extinct:
                 out[f"{prefix}deaths"] = self.acc[f"{prefix}death_age"].n
+            for k in STARV:
+                out[f"{prefix}starv_{k}"] = self.starv[f"{prefix}{k}"]
         for k in BUDGET:
             out[f"{k}_mean"] = math.nan if extinct or k not in self.acc else self.acc[k].result()[0]
         fa = out["food_added_mean"]
