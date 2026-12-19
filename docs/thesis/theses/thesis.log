@@ -1,4 +1,4 @@
-This is e-upTeX, Version 3.141592653-p4.1.2-u2.02-251130-2.6 (utf8.euc) (TeX Live 2026) (preloaded format=platex 2026.12.8)  15 DEC 2026 13:12
+This is e-upTeX, Version 3.141592653-p4.1.2-u2.02-251130-2.6 (utf8.euc) (TeX Live 2026) (preloaded format=platex 2026.12.8)  17 DEC 2026 15:03
 entering extended mode
  restricted \write18 enabled.
  file:line:error style messages enabled.
@@ -607,4 +607,4 @@ Here is how much of TeX's memory you used:
  19 hyphenation exceptions out of 8191
  71i,16n,79p,471b,617s stack positions out of 10000i,1000n,20000p,200000b,200000s
 
-Output written on thesis.dvi (17 pages, 51248 bytes).
+Output written on thesis.dvi (17 pages, 52024 bytes).
