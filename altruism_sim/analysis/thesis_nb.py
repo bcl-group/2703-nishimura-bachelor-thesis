@@ -488,3 +488,136 @@ def starvation_table() -> pd.DataFrame:
         d["life_rescued_per"] = d["starv_life_rescued"] / agent_steps
         d["life_rescued_share"] = d["starv_life_rescued"] / d["starv_life_cloned"].where(d["starv_life_cloned"] > 0)
     return d
+
+
+# --------------------------------------------------------------------------- 旧プロジェクトの mixed と今回の mixed の比較
+
+OLD_MIX = Path(__file__).resolve().parents[2] / "project" / "data" / "exp_mix_grid_search"
+RULE_COLORS = {"old_project": "#191919", "parity": "#f47230", "step": "#257de0"}
+
+
+def _outcome(pop, alt, non):
+    if pop == 0:
+        return "全滅"
+    if non == 0:
+        return "利他が残った"
+    if alt == 0:
+        return "利己が残った"
+    return "共存したまま"
+
+
+def old_vs_new_mix() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """旧プロジェクト（exp_mix, 5:5）と今回の本番（mixed 5:5, 10×10）の、試行ごとの結果と利他の割合の時系列。
+
+    戻り値: (outcomes, timeseries)。source は "old_project" / "new"。
+    timeseries の alt_share は生き残っている試行だけで計算する。
+    """
+    o_raw = pd.read_csv(OLD_MIX / "raw_data.csv")
+    o_out = pd.DataFrame({
+        "source": "old_project", DT: o_raw["death_threshold"], "run_id": o_raw["run_id"],
+        "結果": [_outcome(0 if e else 1, 0 if a else 1, 0 if n else 1)
+                 for e, a, n in zip(o_raw["is_extinct"], o_raw["is_altruist_extinct"], o_raw["is_non_altruist_extinct"])],
+    })
+    o_ts = pd.read_csv(OLD_MIX / "time_series_data.csv")
+    o_ts = pd.DataFrame({"source": "old_project", DT: o_ts["death_threshold"], "run_id": o_ts["run_id"],
+                         "step": o_ts["step"], "population": o_ts["population"],
+                         "alt_population": o_ts["altruist_population"]})
+    # 旧の時系列は 5,000 ステップから。初期（step 0）は 5:5
+    o_ts = pd.concat([o_ts, o_ts.groupby([DT, "run_id"]).first().reset_index().assign(step=0, population=20,
+                                                                                     alt_population=10)])
+
+    r = load_results(PREFIX + "mixed_altruists_10")
+    cond = r.runs.groupby("condition_id")["altruism.initial_altruists"].first()
+    ts = r.timeseries[r.timeseries["condition_id"].map(cond) == 10]
+    last = ts.sort_values("step").groupby(["condition_id", "run_id"]).tail(1)
+    n_out = pd.DataFrame({"source": "new", DT: last[DT].values, "run_id": last["run_id"].values,
+                          "結果": [_outcome(p, a, n) for p, a, n in
+                                   zip(last["population"], last["alt_population"], last["non_population"])]})
+    n_ts = ts.assign(source="new")[["source", DT, "run_id", "step", "population", "alt_population"]]
+    n_ts = n_ts.assign(step=n_ts["step"].where(n_ts["step"] != 1, 0))
+
+    out = pd.concat([o_out, n_out], ignore_index=True)
+    tsall = pd.concat([o_ts, n_ts], ignore_index=True)
+    tsall = tsall[tsall["population"] > 0]
+    tsall = tsall.assign(alt_share=tsall["alt_population"] / tsall["population"])
+    return out, tsall
+
+
+def _wilson(k, n, z=1.96):
+    if n == 0:
+        return np.nan, np.nan
+    p = k / n
+    d = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / d
+    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    return c - h, c + h
+
+
+def plot_old_vs_new_mix(out: pd.DataFrame, tsall: pd.DataFrame, diag: pd.DataFrame,
+                        dt_ts: float = -0.5, until: int = 100_000):
+    """3 枚組の図。
+    (a) 旧プロジェクトと今回の本番で、利他が残った試行の割合（死亡閾値 −5〜−0.5、95% Wilson 区間）
+    (b) 診断実験: 行動の決め方 × 餌の 4 通りで、利他が残った試行の割合
+    (c) 死亡閾値 dt_ts での、利他個体の割合の推移（生き残った試行の平均）
+    """
+    fig, axes = plt.subplots(1, 3, figsize=(15, 3.8), gridspec_kw={"width_ratios": [1.1, 1.2, 1.1]})
+    names = {"old_project": "旧プロジェクト（10 試行）", "new": "今回の本番（30 試行）"}
+
+    ax = axes[0]
+    for src, mk in (("old_project", "o"), ("new", "s")):
+        g = out[(out["source"] == src) & (out[DT] >= -5)]
+        s = g.groupby(DT)["結果"].agg(k=lambda x: (x == "利他が残った").sum(), n="size").reset_index()
+        s["p"] = s["k"] / s["n"]
+        lo, hi = zip(*[_wilson(k, n) for k, n in zip(s["k"], s["n"])])
+        ax.errorbar(s[DT], s["p"], yerr=[s["p"] - np.array(lo), np.array(hi) - s["p"]], marker=mk, capsize=2,
+                    color=RULE_COLORS["parity" if src == "old_project" else "step"], label=names[src])
+    ax.set_xlabel("死亡閾値")
+    ax.set_ylabel("利他が残った試行の割合")
+    ax.set_ylim(-0.03, 1)
+    ax.set_title("(a) 旧プロジェクト と 今回（mixed 5:5）")
+    ax.legend(loc="upper left")
+
+    ax = axes[1]
+    dts = sorted(diag[DT].unique())
+    variants = [("parity_oldfood", "parity", "//", "旧の決め方 × 旧の餌"), ("parity_newfood", "parity", "", "旧の決め方 × 新の餌"),
+                ("step_oldfood", "step", "//", "新の決め方 × 旧の餌"), ("step_newfood", "step", "", "新の決め方 × 新の餌")]
+    w = 0.2
+    for i, (v, rule, hatch, lab) in enumerate(variants):
+        g = diag[diag["variant"] == v]
+        k = [((g[DT] == dt) & (g["結果"] == "利他が残った")).sum() for dt in dts]
+        n = [(g[DT] == dt).sum() for dt in dts]
+        x = np.arange(len(dts)) + (i - 1.5) * w
+        ax.bar(x, np.array(k) / np.array(n), width=w - 0.02, color=RULE_COLORS[rule] if not hatch else "white",
+               edgecolor=RULE_COLORS[rule], hatch=hatch, linewidth=1.2, label=lab)
+        for xi, ki, ni in zip(x, k, n):
+            ax.text(xi, ki / ni + 0.01, str(ki), ha="center", va="bottom", fontsize=7, color="#444444")
+    ax.set_xticks(np.arange(len(dts)), [f"{d:g}" for d in dts])
+    ax.set_xlabel("死亡閾値")
+    ax.set_ylim(0, 0.6)
+    ax.set_title("(b) 原因の切り分け（各 20 試行、数字は試行数）")
+    ax.legend(loc="upper left", fontsize=8)
+
+    ax = axes[2]
+    curves = [("old_project", None, "旧プロジェクト", "parity", "--"),
+              ("diag", "parity_newfood", "旧の決め方 × 新の餌（診断）", "parity", "-"),
+              ("diag", "step_newfood", "新の決め方 × 新の餌（診断）", "step", "-"),
+              ("new", None, "今回の本番", "step", ":")]
+    dts_all = tsall
+    for src, v, lab, rule, ls in curves:
+        if src == "diag":
+            r = load_results(f"diag_mixed_{v}")
+            t = r.timeseries
+            t = t[(t[DT] == dt_ts) & (t["population"] > 0) & (t["step"] <= until)]
+            t = t.assign(step=t["step"].where(t["step"] != 1, 0), alt_share=t["alt_population"] / t["population"])
+        else:
+            t = dts_all[(dts_all["source"] == src) & (dts_all[DT] == dt_ts) & (dts_all["step"] <= until)]
+        m = t.groupby("step")["alt_share"].mean()
+        ax.plot(m.index / 1e3, m.values, color=RULE_COLORS[rule], ls=ls, label=lab)
+    ax.axhline(0.5, color="#888888", lw=1, ls=":")
+    ax.set_ylim(0, 1)
+    ax.set_xlabel("ステップ（千）")
+    ax.set_ylabel("利他個体の割合（生存試行の平均）")
+    ax.set_title(f"(c) 利他の割合の推移（死亡閾値 {dt_ts:g}）")
+    ax.legend(loc="upper right", fontsize=8)
+    fig.tight_layout()
+    return fig
