@@ -1,0 +1,19 @@
+# 旧プロジェクト（project/ の exp_mix）の mixed のグラフと横に並べて比べるための実験（2026-12-22）。
+# 行動の決め方は今回のもの（step + 重み -1/0/1）、餌の出方は旧 exp_mix と同じ（0.005、1 セル 3 回）。
+# 死亡閾値も旧 exp_mix と同じ 13 通り。盤面・初期個体数（10x10、利他 10 + 利己 10）、突然変異率、100 万ステップも同じ。
+# 試行数は旧（10）より多い 30。
+experiment_name: thesis_mixed_oldfood_10
+model: mixed_altruists
+simulation:
+  total_steps: 1000000
+  eval_start_step: 900001
+  num_runs: 30
+  workers: 15
+  record_every: 5000
+  record_runs: all
+  record_maps: false
+world: {field_size: 10, initial_agents: 20}
+altruism: {initial_altruists: 10}
+food: {step_prob: 0.005, durability: 3}
+sweep:
+  energy.death_threshold: [-140, -120, -100, -80, -60, -40, -20, -5, -4, -3, -2, -1, -0.5]
