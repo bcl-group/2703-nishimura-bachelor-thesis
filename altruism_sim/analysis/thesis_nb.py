@@ -784,12 +784,14 @@ def plot_outcome_bars(ax, out: pd.DataFrame, title: str):
     ax.grid(axis="x", visible=False)
 
 
-def plot_old_new_outcomes(new: pd.DataFrame, new_title: str):
-    """左: 旧プロジェクトの exp_mix、右: 今回の mixed（同じ餌の出方のもの）。"""
+def plot_old_new_outcomes(new: pd.DataFrame, new_title: str, dt_min: float = -5):
+    """左: 旧プロジェクトの exp_mix、右: 今回の mixed（同じ餌の出方のもの）。死亡閾値 dt_min 以上（厳しい側）だけ描く。"""
     old = old_mix_outcomes()
+    old = old[old[DT] >= dt_min]
+    new = new[new[DT] >= dt_min]
     n_old = int(old.groupby(DT).size().max())
     n_new = int(new.groupby(DT).size().max())
-    fig, axes = plt.subplots(1, 2, figsize=(14, 3.8), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(11, 3.8), sharey=True)
     plot_outcome_bars(axes[0], old, f"旧プロジェクト（重み 0/1・偶奇、各 {n_old} 試行）")
     plot_outcome_bars(axes[1], new, f"{new_title}（各 {n_new} 試行）")
     axes[0].set_ylabel("試行の割合（%）")
