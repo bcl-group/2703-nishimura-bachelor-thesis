@@ -419,10 +419,10 @@ def top_give_rules(r: Results, dt: float, amount: float = 1.0, giving_only: bool
 # --------------------------------------------------------------------------- 診断: 旧プロジェクトとの違い（diag_mixed_*）
 
 DIAG_VARIANTS = {
-    "parity_oldfood": "旧の決め方 × 旧の餌（旧プロジェクトと同じ）",
-    "parity_newfood": "旧の決め方 × 新の餌",
-    "step_oldfood": "新の決め方 × 旧の餌",
-    "step_newfood": "新の決め方 × 新の餌（本番と同じ）",
+    "parity_oldfood": "mod × 旧の餌（旧プロジェクトと同じ）",
+    "parity_newfood": "mod × 新の餌",
+    "step_oldfood": "step関数 × 旧の餌",
+    "step_newfood": "step関数 × 新の餌（本番と同じ）",
 }
 
 
@@ -561,7 +561,7 @@ def plot_old_vs_new_mix(out: pd.DataFrame, tsall: pd.DataFrame, diag: pd.DataFra
     (c) 死亡閾値 dt_ts での、利他個体の割合の推移（生き残った試行の平均）
     """
     fig, axes = plt.subplots(1, 3, figsize=(15, 3.8), gridspec_kw={"width_ratios": [1.1, 1.2, 1.1]})
-    names = {"old_project": "旧プロジェクト（10 試行）", "new": "今回の本番（30 試行）"}
+    names = {"old_project": "旧プロジェクト（mod、10 試行）", "new": "今回の本番（step関数、30 試行）"}
 
     ax = axes[0]
     for src, mk in (("old_project", "o"), ("new", "s")):
@@ -579,8 +579,8 @@ def plot_old_vs_new_mix(out: pd.DataFrame, tsall: pd.DataFrame, diag: pd.DataFra
 
     ax = axes[1]
     dts = sorted(diag[DT].unique())
-    variants = [("parity_oldfood", "parity", "//", "旧の決め方 × 旧の餌"), ("parity_newfood", "parity", "", "旧の決め方 × 新の餌"),
-                ("step_oldfood", "step", "//", "新の決め方 × 旧の餌"), ("step_newfood", "step", "", "新の決め方 × 新の餌")]
+    variants = [("parity_oldfood", "parity", "//", "mod × 旧の餌"), ("parity_newfood", "parity", "", "mod × 新の餌"),
+                ("step_oldfood", "step", "//", "step関数 × 旧の餌"), ("step_newfood", "step", "", "step関数 × 新の餌")]
     w = 0.2
     for i, (v, rule, hatch, lab) in enumerate(variants):
         g = diag[diag["variant"] == v]
@@ -598,10 +598,10 @@ def plot_old_vs_new_mix(out: pd.DataFrame, tsall: pd.DataFrame, diag: pd.DataFra
     ax.legend(loc="upper left", fontsize=8)
 
     ax = axes[2]
-    curves = [("old_project", None, "旧プロジェクト", "parity", "--"),
-              ("diag", "parity_newfood", "旧の決め方 × 新の餌（診断）", "parity", "-"),
-              ("diag", "step_newfood", "新の決め方 × 新の餌（診断）", "step", "-"),
-              ("new", None, "今回の本番", "step", ":")]
+    curves = [("old_project", None, "旧プロジェクト（mod）", "parity", "--"),
+              ("diag", "parity_newfood", "mod × 新の餌（診断）", "parity", "-"),
+              ("diag", "step_newfood", "step関数 × 新の餌（診断）", "step", "-"),
+              ("new", None, "今回の本番（step関数）", "step", ":")]
     dts_all = tsall
     for src, v, lab, rule, ls in curves:
         if src == "diag":
@@ -773,7 +773,7 @@ def plot_outcome_bars(ax, out: pd.DataFrame, title: str):
         ax.bar(x, share[o], bottom=bottom, width=0.72, color=OUTCOME_COLORS[o], label=o,
                edgecolor="white", linewidth=1)
         for xi, b, h, k in zip(x, bottom, share[o], tab[o]):
-            if k:
+            if k and h >= 5:   # 細すぎる区切りには数字を書かない（下の表で数を確かめる）
                 ax.text(xi, b + h / 2, str(k), ha="center", va="center", fontsize=8,
                         color="white" if o != "共存したまま" else "#191919")
         bottom += share[o].values
@@ -792,7 +792,7 @@ def plot_old_new_outcomes(new: pd.DataFrame, new_title: str, dt_min: float = -5)
     n_old = int(old.groupby(DT).size().max())
     n_new = int(new.groupby(DT).size().max())
     fig, axes = plt.subplots(1, 2, figsize=(11, 3.8), sharey=True)
-    plot_outcome_bars(axes[0], old, f"旧プロジェクト（重み 0/1・偶奇、各 {n_old} 試行）")
+    plot_outcome_bars(axes[0], old, f"旧プロジェクト（mod、各 {n_old} 試行）")
     plot_outcome_bars(axes[1], new, f"{new_title}（各 {n_new} 試行）")
     axes[0].set_ylabel("試行の割合（%）")
     h, l = axes[0].get_legend_handles_labels()
