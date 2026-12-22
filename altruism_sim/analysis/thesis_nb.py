@@ -744,8 +744,9 @@ def plot_fixation_bars_boards(ft: pd.DataFrame):
 # --------------------------------------------------------------------------- 旧プロジェクトの mixed のグラフと横に並べる
 
 OUTCOME_ORDER = ["利他が残った", "共存したまま", "利己が残った", "全滅"]
-OUTCOME_COLORS = {"利他が残った": COLORS["alt_won"], "共存したまま": "#c9c9c9",
-                  "利己が残った": COLORS["non_won"], "全滅": "#5f5f5f"}
+# 利他 = 橙、利己 = 青（no / all の図と同じ色）
+OUTCOME_COLORS = {"利他が残った": COLORS["all_altruists"], "共存したまま": "#c9c9c9",
+                  "利己が残った": COLORS["no_altruism"], "全滅": "#5f5f5f"}
 
 
 def mix_outcomes(experiment: str) -> pd.DataFrame:
