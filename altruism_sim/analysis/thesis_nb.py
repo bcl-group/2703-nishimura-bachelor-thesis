@@ -739,3 +739,61 @@ def plot_fixation_bars_boards(ft: pd.DataFrame):
     axes[0][0].set_ylabel("利他が全体を占めた\n試行の割合")
     fig.tight_layout()
     return fig
+
+
+# --------------------------------------------------------------------------- 旧プロジェクトの mixed のグラフと横に並べる
+
+OUTCOME_ORDER = ["利他が残った", "共存したまま", "利己が残った", "全滅"]
+OUTCOME_COLORS = {"利他が残った": COLORS["alt_won"], "共存したまま": "#c9c9c9",
+                  "利己が残った": COLORS["non_won"], "全滅": "#5f5f5f"}
+
+
+def mix_outcomes(experiment: str) -> pd.DataFrame:
+    """mixed の実験の各試行の、最後の記録での結果（利他が残った / 利己が残った / 共存したまま / 全滅）。"""
+    r = load_results(experiment)
+    last = r.timeseries.sort_values("step").groupby(["condition_id", "run_id"]).tail(1)
+    return pd.DataFrame({DT: last[DT].values, "run_id": last["run_id"].values,
+                         "結果": [_outcome(p, a, n) for p, a, n in
+                                  zip(last["population"], last["alt_population"], last["non_population"])]})
+
+
+def old_mix_outcomes() -> pd.DataFrame:
+    out, _ = old_vs_new_mix()
+    return out[out["source"] == "old_project"].drop(columns="source")
+
+
+def plot_outcome_bars(ax, out: pd.DataFrame, title: str):
+    """旧プロジェクト（analysis_exp_mix.ipynb）と同じ形の図: 閾値ごとの試行の結果の内訳（%、棒の中の数字は試行数）。"""
+    tab = out.groupby(DT)["結果"].value_counts().unstack(fill_value=0).reindex(columns=OUTCOME_ORDER, fill_value=0)
+    tab = tab.sort_index()
+    share = tab.div(tab.sum(axis=1), axis=0) * 100
+    x = np.arange(len(tab))
+    bottom = np.zeros(len(tab))
+    for o in OUTCOME_ORDER:
+        ax.bar(x, share[o], bottom=bottom, width=0.72, color=OUTCOME_COLORS[o], label=o,
+               edgecolor="white", linewidth=1)
+        for xi, b, h, k in zip(x, bottom, share[o], tab[o]):
+            if k:
+                ax.text(xi, b + h / 2, str(k), ha="center", va="center", fontsize=8,
+                        color="white" if o != "共存したまま" else "#191919")
+        bottom += share[o].values
+    ax.set_xticks(x, [f"{d:g}" for d in tab.index])
+    ax.set_xlabel("死亡閾値")
+    ax.set_ylim(0, 100)
+    ax.set_title(title)
+    ax.grid(axis="x", visible=False)
+
+
+def plot_old_new_outcomes(new: pd.DataFrame, new_title: str):
+    """左: 旧プロジェクトの exp_mix、右: 今回の mixed（同じ餌の出方のもの）。"""
+    old = old_mix_outcomes()
+    n_old = int(old.groupby(DT).size().max())
+    n_new = int(new.groupby(DT).size().max())
+    fig, axes = plt.subplots(1, 2, figsize=(14, 3.8), sharey=True)
+    plot_outcome_bars(axes[0], old, f"旧プロジェクト（重み 0/1・偶奇、各 {n_old} 試行）")
+    plot_outcome_bars(axes[1], new, f"{new_title}（各 {n_new} 試行）")
+    axes[0].set_ylabel("試行の割合（%）")
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="upper center", ncol=4, bbox_to_anchor=(0.5, 1.03))
+    fig.tight_layout(rect=(0, 0, 1, 0.92))
+    return fig
