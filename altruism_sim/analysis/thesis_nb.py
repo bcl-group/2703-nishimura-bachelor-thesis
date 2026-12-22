@@ -209,7 +209,7 @@ def _order(labels):
 
 
 def two_axes(nrows: int = 1, height: float = 3.0, sharey: bool = True):
-    """左: 死亡閾値 -125〜-5（粗い刻み）、右: -5〜-0.5（細かい刻み）。"""
+    """左: 死亡閾値 -125〜-5（粗い刻み）、右: -4.5〜-0.5（細かい刻み）。-5 は左だけに描く。"""
     fig, axes = plt.subplots(nrows, 2, figsize=(10, height * nrows), squeeze=False, sharey="row" if sharey else False,
                              gridspec_kw={"width_ratios": [1.6, 1]})
     for ax in axes[-1]:
@@ -221,7 +221,7 @@ def plot_metric(axes_row, summ: pd.DataFrame, col: str, ylabel: str, labels=None
     labels = _order(summ["label"]) if labels is None else labels
     for lab in labels:
         s = summ[summ["label"] == lab].sort_values(DT)
-        for ax, mask in ((axes_row[0], s[DT] <= -5), (axes_row[1], s[DT] >= -5)):
+        for ax, mask in ((axes_row[0], s[DT] <= -5), (axes_row[1], s[DT] > -5)):
             e = s[mask]
             ax.errorbar(e[DT], e[col], yerr=e[col + "_ci"] if ci and col + "_ci" in e else None,
                         color=COLORS[lab], marker=MARKERS[lab], label=NAMES[lab], capsize=2,
