@@ -621,3 +621,29 @@ def plot_old_vs_new_mix(out: pd.DataFrame, tsall: pd.DataFrame, diag: pd.DataFra
     ax.legend(loc="upper right", fontsize=8)
     fig.tight_layout()
     return fig
+
+
+def plot_fixation_bars(ft: pd.DataFrame):
+    """mixed: 初期比率ごとに 1 枚。棒 = 利他が全体を占めた試行の割合（どちらかが全体を占めた試行のうち）。
+    点線 = 中立の基準（初期の割合）。棒の上の数字 = 利他が全体を占めた試行数 / どちらかが全体を占めた試行数。"""
+    labels = _order(ft["label"])
+    fig, axes = plt.subplots(1, len(labels), figsize=(5.0 * len(labels), 3.4), sharey=True, squeeze=False)
+    for ax, lab in zip(axes[0], labels):
+        g = ft[ft["label"] == lab].sort_values(DT)
+        x = np.arange(len(g))
+        ax.bar(x, g["alt_fixed_frac"].fillna(0), width=0.7, color=COLORS[lab])
+        p0 = float(g["initial_share"].iloc[0])
+        ax.axhline(p0, color="#555555", lw=1.2, ls=":")
+        ax.text(len(g) - 0.5, p0 + 0.02, f"中立 {p0:g}", ha="right", va="bottom", fontsize=8, color="#555555")
+        for xi, (_, r) in zip(x, g.iterrows()):
+            decided = int(r["alt_fixed"] + r["non_fixed"])
+            ax.text(xi, (r["alt_fixed_frac"] if decided else 0) + 0.015, f"{int(r['alt_fixed'])}/{decided}",
+                    ha="center", va="bottom", fontsize=6.5, color="#444444")
+        ax.set_xticks(x, [f"{d:g}" for d in g[DT]], rotation=45)
+        ax.set_xlabel("死亡閾値")
+        ax.set_title(NAMES.get(lab, lab))
+        ax.set_ylim(0, 1)
+        ax.grid(axis="x", visible=False)
+    axes[0][0].set_ylabel("利他が全体を占めた\n試行の割合")
+    fig.tight_layout()
+    return fig
