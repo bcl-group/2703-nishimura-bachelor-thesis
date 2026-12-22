@@ -647,3 +647,95 @@ def plot_fixation_bars(ft: pd.DataFrame):
     axes[0][0].set_ylabel("利他が全体を占めた\n試行の割合")
     fig.tight_layout()
     return fig
+
+
+# --------------------------------------------------------------------------- 盤面の大きさの比較（10×10 と 20×20）
+
+BOARDS = (10, 20)
+BOARD_NAMES = {10: "10×10", 20: "20×20"}
+
+
+def load_board(models, board: int) -> dict[str, Results]:
+    """盤面 board の結果（thesis_final_dt_<model>_<board>）。"""
+    return {m: load_results(f"{PREFIX}{m}_{board}") for m in models}
+
+
+def board_runs_table(models=NO_ALL) -> pd.DataFrame:
+    """no / all などの runs_table を 2 つの盤面で縦につなげたもの。
+    pop_per_100: 人口を 100 マス（10×10）あたりに直した値（20×20 では 4 で割る）。"""
+    frames = []
+    for b in BOARDS:
+        d = runs_table(load_board(models, b))
+        d["board"] = b
+        d["pop_per_100"] = d["population_mean"] * 100 / b ** 2
+        frames.append(d)
+    return pd.concat(frames, ignore_index=True)
+
+
+def board_evo_table() -> pd.DataFrame:
+    frames = []
+    for b in BOARDS:
+        d = evo_runs_table(load_board(EVO_MODELS, b))
+        d["board"] = b
+        d["pop_per_100"] = d["population_mean"] * 100 / b ** 2
+        frames.append(d)
+    return pd.concat(frames, ignore_index=True)
+
+
+def summarize_boards(df: pd.DataFrame, cols: list[str], alive_only: bool = True) -> pd.DataFrame:
+    return pd.concat([summarize(g, cols, alive_only).assign(board=b) for b, g in df.groupby("board")],
+                     ignore_index=True)
+
+
+def plot_metric_boards(axes_row, summ: pd.DataFrame, col: str, ylabel: str, labels=None, ci: bool = True):
+    """plot_metric と同じ並び。10×10 は実線と塗りつぶしの印、20×20 は破線と白抜きの印。"""
+    labels = _order(summ["label"]) if labels is None else labels
+    for lab in labels:
+        for b in BOARDS:
+            s = summ[(summ["label"] == lab) & (summ["board"] == b)].sort_values(DT)
+            for ax, mask in ((axes_row[0], s[DT] <= -5), (axes_row[1], s[DT] > -5)):
+                e = s[mask]
+                ax.errorbar(e[DT], e[col], yerr=e[col + "_ci"] if ci and col + "_ci" in e else None,
+                            color=COLORS[lab], marker=MARKERS[lab], capsize=2, ls="-" if b == 10 else "--",
+                            mfc=COLORS[lab] if b == 10 else "white", label=f"{NAMES[lab]}・{BOARD_NAMES[b]}")
+    axes_row[0].set_ylabel(ylabel)
+
+
+def board_compare(df: pd.DataFrame, col: str, a: str, b: str) -> pd.DataFrame:
+    """盤面ごとに compare（a 対 b）をして横に並べた表。"""
+    return pd.concat({BOARD_NAMES[k]: compare(g, col, a, b) for k, g in df.groupby("board")}, axis=1)
+
+
+def board_fixation_table() -> pd.DataFrame:
+    return pd.concat([fixation_table(mixed_final(load_board(["mixed_altruists"], b))).assign(board=b)
+                      for b in BOARDS], ignore_index=True)
+
+
+def plot_fixation_bars_boards(ft: pd.DataFrame):
+    """plot_fixation_bars の 2 盤面版。棒の左が 10×10（塗りつぶし）、右が 20×20（斜線）。"""
+    labels = _order(ft["label"])
+    fig, axes = plt.subplots(1, len(labels), figsize=(5.4 * len(labels), 3.5), sharey=True, squeeze=False)
+    w = 0.38
+    for ax, lab in zip(axes[0], labels):
+        dts = sorted(ft[DT].unique())
+        x = np.arange(len(dts))
+        for j, b in enumerate(BOARDS):
+            g = ft[(ft["label"] == lab) & (ft["board"] == b)].set_index(DT).reindex(dts)
+            xs = x + (j - 0.5) * w
+            ax.bar(xs, g["alt_fixed_frac"].fillna(0), width=w - 0.03, color=COLORS[lab] if b == 10 else "white",
+                   edgecolor=COLORS[lab], hatch="" if b == 10 else "////", linewidth=1, label=BOARD_NAMES[b])
+            for xi, (_, r) in zip(xs, g.iterrows()):
+                ax.text(xi, (r["alt_fixed_frac"] if r["alt_fixed"] + r["non_fixed"] else 0) + 0.015,
+                        f"{int(r['alt_fixed'])}", ha="center", va="bottom", fontsize=6.5, color="#444444")
+        p0 = float(ft.loc[ft["label"] == lab, "initial_share"].iloc[0])
+        ax.axhline(p0, color="#555555", lw=1.2, ls=":")
+        ax.text(len(dts) - 0.5, p0 + 0.02, f"中立 {p0:g}", ha="right", va="bottom", fontsize=8, color="#555555")
+        ax.set_xticks(x, [f"{d:g}" for d in dts], rotation=45)
+        ax.set_xlabel("死亡閾値")
+        ax.set_title(NAMES.get(lab, lab))
+        ax.set_ylim(0, 1)
+        ax.grid(axis="x", visible=False)
+        ax.legend(loc="upper left", fontsize=8)
+    axes[0][0].set_ylabel("利他が全体を占めた\n試行の割合")
+    fig.tight_layout()
+    return fig
