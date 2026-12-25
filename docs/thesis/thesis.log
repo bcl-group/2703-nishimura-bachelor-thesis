@@ -1,10 +1,10 @@
-This is e-upTeX, Version 3.141592653-p4.1.2-u2.02-251130-2.6 (utf8.euc) (TeX Live 2026) (preloaded format=platex 2026.12.8)  17 DEC 2026 15:03
+This is e-upTeX, Version 3.141592653-p4.1.2-u2.02-251130-2.6 (utf8.euc) (TeX Live 2026) (preloaded format=platex 2026.12.8)  25 DEC 2026 10:34
 entering extended mode
  restricted \write18 enabled.
  file:line:error style messages enabled.
  %&-line parsing enabled.
-**/mnt/nfs/hera/nishimura/2703-nishimura-bachelor-thesis/docs/thesis/theses/thesis
-(/mnt/nfs/hera/nishimura/2703-nishimura-bachelor-thesis/docs/thesis/theses/thesis.tex
+**/home/hera/nishimura/2703-nishimura-bachelor-thesis/docs/thesis/thesis
+(/home/hera/nishimura/2703-nishimura-bachelor-thesis/docs/thesis/thesis.tex
 pLaTeX2e <2023-02-14>+1, based on
 LaTeX2e <2026-11-01>
 L3 programming layer <2026-11-26>
@@ -506,13 +506,13 @@ LaTeX Font Info:    Font shape `JY1/gt/m/n' will be
 (Font)              scaled to size 23.90964pt on input line 88.
  (./thesis.toc
 LaTeX Font Info:    Font shape `JY1/mc/m/n' will be
-(Font)              scaled to size 6.72699pt on input line 3.
+(Font)              scaled to size 6.72699pt on input line 2.
 LaTeX Font Info:    Font shape `JY1/mc/m/n' will be
-(Font)              scaled to size 4.805pt on input line 3.
+(Font)              scaled to size 4.805pt on input line 2.
 LaTeX Font Info:    Font shape `JY1/gt/m/n' will be
-(Font)              scaled to size 6.72699pt on input line 3.
+(Font)              scaled to size 6.72699pt on input line 2.
 LaTeX Font Info:    Font shape `JY1/gt/m/n' will be
-(Font)              scaled to size 4.805pt on input line 3.
+(Font)              scaled to size 4.805pt on input line 2.
  [1
 
 ])
@@ -525,46 +525,38 @@ LaTeX Font Info:    Font shape `JT1/gt/m/n' will be
 (Font)              scaled to size 19.9311pt on input line 94.
 LaTeX Font Info:    Font shape `JY1/gt/m/n' will be
 (Font)              scaled to size 19.9311pt on input line 94.
-(./chap1_intro/intro.tex [1
-
-
-]) [2]
-第2章
-(./chap2_simu1/simu1.tex
+(./chap1_intro/intro.tex
 LaTeX Font Info:    Font shape `JT1/gt/m/n' will be
-(Font)              scaled to size 13.83836pt on input line 6.
+(Font)              scaled to size 13.83836pt on input line 4.
 LaTeX Font Info:    Font shape `JY1/gt/m/n' will be
-(Font)              scaled to size 13.83836pt on input line 6.
- [3
+(Font)              scaled to size 13.83836pt on input line 4.
+LaTeX Font Info:    Font shape `JT1/mc/m/n' will be
+(Font)              scaled to size 11.53198pt on input line 23.
+LaTeX Font Info:    Font shape `JY1/mc/m/n' will be
+(Font)              scaled to size 11.53198pt on input line 23.
+LaTeX Font Info:    Font shape `JT1/gt/m/n' will be
+(Font)              scaled to size 11.53198pt on input line 23.
+LaTeX Font Info:    Font shape `JY1/gt/m/n' will be
+(Font)              scaled to size 11.53198pt on input line 23.
+ [1
+
+
+] [2]) [3]
+第2章
+(./chap2_model/model.tex [4
 
 ]
 File: img/decision_making_model.png Graphic file (type bmp)
 <img/decision_making_model.png>
-LaTeX Font Info:    Font shape `JT1/mc/m/n' will be
-(Font)              scaled to size 11.53198pt on input line 55.
-LaTeX Font Info:    Font shape `JY1/mc/m/n' will be
-(Font)              scaled to size 11.53198pt on input line 55.
-LaTeX Font Info:    Font shape `JT1/gt/m/n' will be
-(Font)              scaled to size 11.53198pt on input line 55.
-LaTeX Font Info:    Font shape `JY1/gt/m/n' will be
-(Font)              scaled to size 11.53198pt on input line 55.
- [4] [5] [6] [7]) [8]
+ [5] [6] [7] [8]) [9]
 第3章
-(./chap3_simu2/simu2.tex) [9
+(./chap3_results/results.tex) [10
 
 ]
 第4章
-(./chap4_simu3/simu3.tex) [10
+(./chap4_summary/summary.tex) [11
 
-]
-第5章
-(./chap5_simu4/simu4.tex) [11
-
-]
-第6章
-(./chap5_summary/summary.tex) [12
-
-] (./thesis.bbl [13
+] (./thesis.bbl [12
 
 ]
 LaTeX Font Info:    Font shape `JT1/gt/m/it' in size <10> not available
@@ -575,6 +567,14 @@ LaTeX Font Info:    Font shape `JY1/gt/m/it' in size <10> not available
 (Font)              Font shape `JY1/gt/m/n' tried instead on input line 5.
 LaTeX Font Info:    Font shape `JY1/gt/m/n' will be
 (Font)              scaled to size 9.60999pt on input line 5.
+) (./appendix/appendix.tex [13
+
+]
+付録A
+[14
+
+]
+付録B
 )
 
 Package pxjahyper Warning: The driver option 'dvipdfmx' is not given
@@ -587,7 +587,7 @@ Package pxjahyper Warning: The driver option 'dvipdfmx' is not given
 Package caption Warning: Unused \captionsetup[subfigure] on input line 19.
 See the caption package documentation for explanation.
 
-[14
+[15
 
 ] (./thesis.aux)
  ***********
@@ -596,15 +596,15 @@ LaTeX2e <2026-11-01>
 L3 programming layer <2026-11-26>
  ***********
 Package rerunfilecheck Info: File `thesis.out' has not changed.
-(rerunfilecheck)             Checksum: 76DC270DD934ADE08FE462AFE2FBD954;3263.
+(rerunfilecheck)             Checksum: 08CF9E031ACCEA62680A4D9ADC96ACF2;8619.
  ) 
 Here is how much of TeX's memory you used:
- 12515 strings out of 469055
- 203883 string characters out of 5454213
- 632545 words of memory out of 5000000
- 41740 multiletter control sequences out of 15000+600000
+ 12535 strings out of 469055
+ 204262 string characters out of 5454213
+ 640202 words of memory out of 5000000
+ 41765 multiletter control sequences out of 15000+600000
  697527 words of font info for 112 fonts, out of 8000000 for 9000
  19 hyphenation exceptions out of 8191
- 71i,16n,79p,471b,617s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 71i,16n,79p,461b,617s stack positions out of 10000i,1000n,20000p,200000b,200000s
 
-Output written on thesis.dvi (17 pages, 52024 bytes).
+Output written on thesis.dvi (18 pages, 69644 bytes).

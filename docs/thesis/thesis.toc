@@ -1,0 +1,45 @@
+\contentsline {chapter}{\numberline {第1章}はじめに}{1}{chapter.1}%
+\contentsline {section}{\numberline {1.1}他個体に資源を分け与える利他行動}{1}{section.1.1}%
+\contentsline {section}{\numberline {1.2}利他行動の進化を説明する理論}{1}{section.1.2}%
+\contentsline {subsection}{\numberline {1.2.1}血縁選択説}{1}{subsection.1.2.1}%
+\contentsline {subsection}{\numberline {1.2.2}互恵的利他主義と間接互恵性}{1}{subsection.1.2.2}%
+\contentsline {subsection}{\numberline {1.2.3}マルチレベル選択説}{2}{subsection.1.2.3}%
+\contentsline {section}{\numberline {1.3}相手が誰であるかに関する情報を用いない利他行動}{2}{section.1.3}%
+\contentsline {section}{\numberline {1.4}相対評価による淘汰と絶対評価による淘汰}{2}{section.1.4}%
+\contentsline {subsection}{\numberline {1.4.1}相対評価による淘汰のもとでの利他行動の消失}{2}{subsection.1.4.1}%
+\contentsline {subsection}{\numberline {1.4.2}絶対評価による淘汰のもとでの危険を知らせる利他行動の進化}{2}{subsection.1.4.2}%
+\contentsline {section}{\numberline {1.5}利他集団が進化する仮説}{3}{section.1.5}%
+\contentsline {section}{\numberline {1.6}本研究の目的}{3}{section.1.6}%
+\contentsline {chapter}{\numberline {第2章}シミュレーションモデルと実験設定}{4}{chapter.2}%
+\contentsline {section}{\numberline {2.1}シミュレーションの概要}{4}{section.2.1}%
+\contentsline {section}{\numberline {2.2}仮想フィールドと餌}{4}{section.2.2}%
+\contentsline {section}{\numberline {2.3}エージェント}{5}{section.2.3}%
+\contentsline {subsection}{\numberline {2.3.1}エネルギーと飢餓状態}{5}{subsection.2.3.1}%
+\contentsline {subsection}{\numberline {2.3.2}行動決定モデル}{6}{subsection.2.3.2}%
+\contentsline {subsection}{\numberline {2.3.3}移動}{6}{subsection.2.3.3}%
+\contentsline {subsection}{\numberline {2.3.4}エネルギーの譲渡による利他行動}{7}{subsection.2.3.4}%
+\contentsline {subsection}{\numberline {2.3.5}餌の摂取とエージェント間の競合}{7}{subsection.2.3.5}%
+\contentsline {subsection}{\numberline {2.3.6}死亡と分裂による複製}{8}{subsection.2.3.6}%
+\contentsline {section}{\numberline {2.4}1 行動ステップの流れ}{8}{section.2.4}%
+\contentsline {section}{\numberline {2.5}実験条件}{9}{section.2.5}%
+\contentsline {chapter}{\numberline {第3章}結果と考察}{10}{chapter.3}%
+\contentsline {section}{\numberline {3.1}利他性が遺伝子で決まる集団における利他行動の進化}{10}{section.3.1}%
+\contentsline {subsection}{\numberline {3.1.1}相手の情報を用いない場合の利他行動の淘汰}{10}{subsection.3.1.1}%
+\contentsline {subsection}{\numberline {3.1.2}相手の譲渡歴を観測できる場合の厳しい環境での利他行動の維持}{10}{subsection.3.1.2}%
+\contentsline {subsection}{\numberline {3.1.3}個体レベルで利他行動が進化しない理由}{10}{subsection.3.1.3}%
+\contentsline {section}{\numberline {3.2}生まれたばかりの個体の救済による利他集団の存続}{10}{section.3.2}%
+\contentsline {subsection}{\numberline {3.2.1}厳しい環境における絶滅の少なさと個体数の維持}{10}{subsection.3.2.1}%
+\contentsline {subsection}{\numberline {3.2.2}世代交代による損失の差から生じる個体数の差}{10}{subsection.3.2.2}%
+\contentsline {subsection}{\numberline {3.2.3}生まれたばかりの個体の飢餓死の減少}{10}{subsection.3.2.3}%
+\contentsline {subsection}{\numberline {3.2.4}繁殖によってエネルギーが失われる設定への依存}{10}{subsection.3.2.4}%
+\contentsline {section}{\numberline {3.3}混在させた集団における利他エージェントの消滅}{10}{section.3.3}%
+\contentsline {subsection}{\numberline {3.3.1}利他エージェントが集団全体を占めた試行の少なさ}{10}{subsection.3.3.1}%
+\contentsline {subsection}{\numberline {3.3.2}集団レベルでの有利さと個体レベルでの不利さ}{10}{subsection.3.3.2}%
+\contentsline {section}{\numberline {3.4}総合考察}{10}{section.3.4}%
+\contentsline {subsection}{\numberline {3.4.1}本研究の仮説の検証}{10}{subsection.3.4.1}%
+\contentsline {subsection}{\numberline {3.4.2}先行研究との比較}{10}{subsection.3.4.2}%
+\contentsline {chapter}{\numberline {第4章}まとめ}{11}{chapter.4}%
+\contentsline {chapter}{謝辞}{12}{chapter*.6}%
+\contentsline {chapter}{参考文献}{13}{chapter*.7}%
+\contentsline {chapter}{\numberline {付録A}パラメータ一覧}{14}{appendix.A}%
+\contentsline {chapter}{\numberline {付録B}評価区間における値の収束の確認}{15}{appendix.B}%

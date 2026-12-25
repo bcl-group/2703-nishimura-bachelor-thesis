@@ -3,6 +3,7 @@ Capacity: max_strings=200000, hash_size=200000, hash_prime=170003
 The top-level auxiliary file: thesis.aux
 The style file: junsrt.bst
 Database file #1: reference.bib
+Warning--I didn't find a database entry for ""
 You've used 8 entries,
             2270 wiz_defined-function locations,
             595 strings with 5090 characters,
@@ -45,3 +46,4 @@ while$ -- 27
 width$ -- 9
 write$ -- 90
 is.kanji.str$ -- 82
+(There was 1 warning)
